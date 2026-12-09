@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  AXIONTELA_REF: v0.1.0 # 소스가 필요한 작업 (새니타이저) 용 — axiontela.lock.json 의 버전과 같아야 한다
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Module dependency check
+        run: cmake -DSERIVEXA_ROOT=. -P tools/check_module_deps.cmake
+      - name: Module dependency check (self-test)
+        run: cmake -DSERIVEXA_ROOT=. -P tools/check_module_deps_selftest.cmake
+
+  build:
+    # Axiontela 는 잠금 파일의 릴리스 패키지 (PACKAGE 모드, SHA-256 검증)
+    name: ${{ matrix.preset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, preset: windows-msvc,     package: true }
+          - { os: ubuntu-24.04, preset: linux-gcc,        package: true,  cxx: g++-14 }
+          - { os: ubuntu-24.04, preset: linux-clang,      package: false, cxx: clang++-19 }
+          - { os: macos-15,     preset: macos-appleclang, package: true }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build g++-14 clang-19
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Configure
+        shell: bash
+        run: |
+          extra=""
+          if [ -n "${{ matrix.cxx }}" ]; then extra="-DCMAKE_CXX_COMPILER=${{ matrix.cxx }}"; fi
+          cmake --preset ${{ matrix.preset }} -DSERIVEXA_GIT_COMMIT=${{ github.sha }} $extra
+      - name: Build Debug
+        run: cmake --build --preset ${{ matrix.preset }}-debug
+      - name: Test Debug
+        run: ctest --preset ${{ matrix.preset }}-debug
+      - name: Build Release
+        run: cmake --build build/${{ matrix.preset }} --config Release
+      - name: Test Release
+        run: ctest --test-dir build/${{ matrix.preset }} -C Release --output-on-failure
+      - name: Package
+        if: matrix.package
+        run: cmake -DPRESET=${{ matrix.preset }} -P tools/package.cmake
+      - name: Consumer test (installed package + lock file)
+        if: matrix.package
+        shell: bash
+        run: |
+          pkg=$(ls -d out/packages/Serivexa-*/ | grep -v symbols | head -1)
+          cmake -DPACKAGE_DIR="$pkg" -P tools/test_consumer.cmake
+      - uses: actions/upload-artifact@v4
+        if: matrix.package
+        with:
+          name: package-${{ matrix.preset }}
+          path: |
+            out/packages/*.zip
+            out/packages/*.tar.gz
+            out/packages/*.sha256
+
+  sanitizers:
+    # ASan + UBSan: Axiontela 도 계측해야 하므로 고정 태그의 소스로 빌드 (SOURCE 모드)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: blackvrice/Axiontela
+          ref: ${{ env.AXIONTELA_REF }}
+          path: _axiontela
+      - name: Install toolchain
+        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build clang-19 libclang-rt-19-dev g++-14
+      - name: Configure
+        run: cmake --preset linux-clang-asan -DCMAKE_CXX_COMPILER=clang++-19 -DSERIVEXA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela
+      - name: Build
+        run: cmake --build --preset linux-clang-asan-debug
+      - name: Test
+        run: ctest --preset linux-clang-asan-debug
+
+  shared:
+    # BUILD_SHARED_LIBS=ON — 정적 패키지와 별개로 동적 빌드가 깨지지 않는지 본다 (Axiontela 는 소스로)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: blackvrice/Axiontela
+          ref: ${{ env.AXIONTELA_REF }}
+          path: _axiontela
+      - name: Install toolchain
+        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build g++-14
+      - name: Configure
+        run: cmake --preset linux-gcc -B build/linux-gcc-shared -DBUILD_SHARED_LIBS=ON -DCMAKE_CXX_COMPILER=g++-14 -DSERIVEXA_AXIONTELA_MODE=SOURCE -DSERIVEXA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela
+      - name: Build
+        run: cmake --build build/linux-gcc-shared --config Debug
+      - name: Test
+        run: ctest --test-dir build/linux-gcc-shared -C Debug --output-on-failure
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [lint, build, sanitizers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub Release (draft)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --title "Serivexa ${GITHUB_REF_NAME}" --notes "See CHANGELOG.md" --draft
