@@ -27,6 +27,10 @@ if(MSVC)
 else()
     target_compile_options(serivexa_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion
         -Wnon-virtual-dtor -Wold-style-cast -Woverloaded-virtual)
+    # GCC 12+ 는 -O2/-O3 에서 std::variant 이동 경로에 거짓 maybe-uninitialized 를 낸다
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(serivexa_warnings INTERFACE -Wno-maybe-uninitialized)
+    endif()
     if(SERIVEXA_WARNINGS_AS_ERRORS)
         target_compile_options(serivexa_warnings INTERFACE -Werror)
     endif()

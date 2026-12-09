@@ -2,8 +2,9 @@
 #   cmake -DSERIVEXA_ROOT=<저장소> -P tools/check_module_deps_selftest.cmake
 cmake_minimum_required(VERSION 3.28)
 if(NOT SERIVEXA_ROOT)
-    get_filename_component(SERIVEXA_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+    set(SERIVEXA_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
 endif()
+get_filename_component(SERIVEXA_ROOT "${SERIVEXA_ROOT}" ABSOLUTE) # file(RELATIVE_PATH) 는 절대 경로가 필요하다
 if(DEFINED ENV{TEMP})
     set(tmp_base "$ENV{TEMP}")
 else()

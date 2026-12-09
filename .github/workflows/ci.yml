@@ -23,9 +23,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Module dependency check
-        run: cmake -DSERIVEXA_ROOT=. -P tools/check_module_deps.cmake
+        run: cmake -P tools/check_module_deps.cmake
       - name: Module dependency check (self-test)
-        run: cmake -DSERIVEXA_ROOT=. -P tools/check_module_deps_selftest.cmake
+        run: cmake -P tools/check_module_deps_selftest.cmake
 
   build:
     # Axiontela 는 잠금 파일의 릴리스 패키지 (PACKAGE 모드, SHA-256 검증)
@@ -36,12 +36,18 @@ jobs:
         include:
           - { os: windows-2022, preset: windows-msvc,     package: true }
           - { os: ubuntu-24.04, preset: linux-gcc,        package: true,  cxx: g++-14 }
-          - { os: ubuntu-24.04, preset: linux-clang,      package: false, cxx: clang++-19 }
+          - { os: ubuntu-24.04, preset: linux-clang,      package: false, cxx: clang++-19, axsource: true } # Axiontela 에 linux-x64-clang 패키지가 없다
           - { os: macos-15,     preset: macos-appleclang, package: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: matrix.axsource
+        with:
+          repository: blackvrice/Axiontela
+          ref: ${{ env.AXIONTELA_REF }}
+          path: _axiontela
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - name: Install toolchain (Linux)
@@ -55,6 +61,7 @@ jobs:
         run: |
           extra=""
           if [ -n "${{ matrix.cxx }}" ]; then extra="-DCMAKE_CXX_COMPILER=${{ matrix.cxx }}"; fi
+          if [ "${{ matrix.axsource }}" = "true" ]; then extra="$extra -DSERIVEXA_AXIONTELA_MODE=SOURCE -DSERIVEXA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela"; fi
           cmake --preset ${{ matrix.preset }} -DSERIVEXA_GIT_COMMIT=${{ github.sha }} $extra
       - name: Build Debug
         run: cmake --build --preset ${{ matrix.preset }}-debug

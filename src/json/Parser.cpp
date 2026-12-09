@@ -3,15 +3,51 @@
 #include <serivexa/base/Utf8.hpp>
 #include <serivexa/json/JsonReader.hpp>
 
+#include <cerrno>
 #include <charconv>
+#include <cmath>
 #include <format>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#if defined(_LIBCPP_VERSION)
+#include <cstdlib>
+#include <locale.h>
+#if defined(__APPLE__) || defined(__FreeBSD__)
+#include <xlocale.h>
+#endif
+#endif
+
 namespace serivexa::inline SERIVEXA_ABI_NAMESPACE::json {
 
 namespace {
+
+// 올바르게 반올림한 문자열 → double. libc++ 는 (LLVM 19 까지) 실수 from_chars 가 없어 "C" 로캘 고정 strtod_l 로 대신한다
+// (전역 로캘에 기대지 않는다). 결과 규약은 from_chars 와 같다: 오버플로 → result_out_of_range, 0 쪽 언더플로 → 0 / 비정규 수.
+std::errc parseDouble(const char* first, const char* last, f64& out) {
+#if defined(_LIBCPP_VERSION)
+    static const locale_t cLocale = newlocale(LC_ALL_MASK, "C", locale_t{});
+    const std::string text(first, last);
+    char* end = nullptr;
+    errno = 0;
+    const f64 d = strtod_l(text.c_str(), &end, cLocale);
+    if (end != text.c_str() + text.size()) {
+        return std::errc::invalid_argument;
+    }
+    if (errno == ERANGE && std::isinf(d)) {
+        return std::errc::result_out_of_range;
+    }
+    out = d;
+    return std::errc{};
+#else
+    const auto r = std::from_chars(first, last, out);
+    if (r.ec == std::errc{} && r.ptr != last) {
+        return std::errc::invalid_argument;
+    }
+    return r.ec;
+#endif
+}
 
 constexpr usize kHashedKeysThreshold = 16;
 
@@ -625,14 +661,14 @@ private:
             }
         }
         f64 d = 0;
-        const auto r = std::from_chars(first, last, d);
-        if (r.ec == std::errc::result_out_of_range) {
+        const std::errc ec = parseDouble(first, last, d);
+        if (ec == std::errc::result_out_of_range) {
             if (!negativeExponent) {
                 return fail(SerializationErrorCode::NonFiniteNumber,
                             std::format("number {} is out of the double range", text), start);
             }
             d = negative ? -0.0 : 0.0; // 0 쪽으로 넘침
-        } else if (r.ec != std::errc{} || r.ptr != last) {
+        } else if (ec != std::errc{}) {
             return fail(SerializationErrorCode::InvalidNumber, "invalid number", start);
         }
         return located(m_handler.onDouble(d), start);
