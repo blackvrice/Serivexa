@@ -1,12 +1,12 @@
 # 테스트. 모듈별 단위 테스트 실행 파일 SerivexaTests<Module> 은 그 모듈 (과 의존) 만 링크한다 — 모듈 독립 사용 검증.
 # 새 테스트는 tests/<종류>/test_<주제>.cpp 를 만들고 아래 표에 넣는다.
 
-set(SERIVEXA_TESTS_Base      unit/test_error.cpp unit/test_base64.cpp unit/test_utf8.cpp)
-set(SERIVEXA_TESTS_DataModel unit/test_value.cpp)
-set(SERIVEXA_TESTS_Archive   unit/test_archive.cpp)
-set(SERIVEXA_TESTS_Binary    unit/test_binary.cpp unit/test_legacy_codec.cpp)
+set(SERIVEXA_TESTS_Base      unit/test_error.cpp unit/test_base64.cpp unit/test_utf8.cpp unit/test_stream.cpp)
+set(SERIVEXA_TESTS_DataModel unit/test_value.cpp unit/test_value_view.cpp)
+set(SERIVEXA_TESTS_Archive   unit/test_archive.cpp unit/test_migration_validation_hash.cpp)
+set(SERIVEXA_TESTS_Binary    unit/test_binary.cpp unit/test_legacy_codec.cpp unit/test_binary_stream.cpp)
 set(SERIVEXA_TESTS_Json      unit/test_json_parse.cpp unit/test_json_write.cpp unit/test_json_pointer_patch.cpp
-    unit/test_json_serialize.cpp)
+    unit/test_json_serialize.cpp unit/test_json_stream.cpp)
 
 add_library(serivexa_doctest_main STATIC main.cpp)
 target_include_directories(serivexa_doctest_main SYSTEM PUBLIC third_party)

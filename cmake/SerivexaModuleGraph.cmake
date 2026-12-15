@@ -29,7 +29,7 @@ set(SERIVEXA_MODULE_DEPS_Json Base DataModel Archive)
 
 set(SERIVEXA_MODULE_AXIONTELA_DEPS_Base Base Utility Text)
 set(SERIVEXA_MODULE_AXIONTELA_DEPS_DataModel Base Utility)
-set(SERIVEXA_MODULE_AXIONTELA_DEPS_Archive Base Collections)
+set(SERIVEXA_MODULE_AXIONTELA_DEPS_Archive Base Collections Utility)
 set(SERIVEXA_MODULE_AXIONTELA_DEPS_Binary Base Serialization Utility Text Collections)
 set(SERIVEXA_MODULE_AXIONTELA_DEPS_Json Base Text)
 
