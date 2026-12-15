@@ -48,8 +48,12 @@ enum class SerializationErrorCode : u16 {
     Unsupported,      // 지원하지 않는 기능 · 표현할 수 없는 데이터
     NotFound,         // JSON Pointer 등의 대상 없음
     TestFailed,       // JSON Patch "test" 연산 실패
+    Cancelled,        // 취소 요청(CancelToken)으로 작업 중단
+    ValidationFailed, // 필드 · 스키마 유효성 검사 실패
+    MigrationFailed,  // 스키마 마이그레이션 단계 누락 · 변환 실패
+    IoError,          // 스트림 읽기 · 쓰기 I/O 오류
 };
-inline constexpr SerializationErrorCode kLastSerializationErrorCode = SerializationErrorCode::TestFailed;
+inline constexpr SerializationErrorCode kLastSerializationErrorCode = SerializationErrorCode::IoError;
 
 [[nodiscard]] std::string_view errorCodeName(SerializationErrorCode code) noexcept;
 
@@ -60,6 +64,7 @@ struct SerializationError {
     std::string message;   // 사람이 읽는 원인
     std::string fieldPath; // JSON Pointer 형식 ("/a/0/b"). 루트 = "" (없음과 구분하지 않는다)
     std::string source;    // 출처 (파일 경로 등). 없으면 빈 문자열
+    std::string context;   // 추가 문맥 정보 (예: "migrating v1 -> v2", "range [1, 100]"). 없으면 빈 문자열
     u64 byteOffset = kNoOffset; // 입력 안의 바이트 오프셋 (0 부터). 모르면 kNoOffset
     u32 line = 0;               // 1 부터. 0 = 모름 (바이너리 포맷)
     u32 column = 0;             // 1 부터 (바이트 단위). 0 = 모름
@@ -70,6 +75,29 @@ struct SerializationError {
     [[nodiscard]] std::string location() const;
     // Axiontela Error 로 (code 대응: docs/API.md, context = location())
     [[nodiscard]] axiontela::Error toAxiontelaError() const;
+
+    // 체인 빌더 헬퍼 (오류에 위치 · 문맥 정보를 덧붙일 때 사용)
+    SerializationError& withPath(std::string path) {
+        fieldPath = std::move(path);
+        return *this;
+    }
+    SerializationError& withSource(std::string src) {
+        source = std::move(src);
+        return *this;
+    }
+    SerializationError& withContext(std::string ctx) {
+        context = std::move(ctx);
+        return *this;
+    }
+    SerializationError& withOffset(u64 offset) noexcept {
+        byteOffset = offset;
+        return *this;
+    }
+    SerializationError& withLineColumn(u32 ln, u32 col) noexcept {
+        line = ln;
+        column = col;
+        return *this;
+    }
 };
 
 template <class T>
@@ -91,6 +119,17 @@ using Status = SerializationResult<void>;
     e.code = code;
     e.message = std::move(message);
     e.byteOffset = byteOffset;
+    return std::unexpected<SerializationError>(std::move(e));
+}
+
+[[nodiscard]] inline std::unexpected<SerializationError> makeErrorAt(SerializationErrorCode code, std::string message,
+                                                                     u64 byteOffset, u32 line, u32 column) {
+    SerializationError e;
+    e.code = code;
+    e.message = std::move(message);
+    e.byteOffset = byteOffset;
+    e.line = line;
+    e.column = column;
     return std::unexpected<SerializationError>(std::move(e));
 }
 

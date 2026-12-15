@@ -59,8 +59,11 @@
 namespace serivexa::inline SERIVEXA_ABI_NAMESPACE {
 
 struct FieldOptions {
-    bool optional = false; // 읽을 때 없어도 된다 (현재 값 유지)
-    FieldId id{};          // 태그 기반 포맷 · Reflection 용 ([계획] — v0.1 포맷은 이름을 쓴다)
+    bool optional = false;   // 읽을 때 없어도 된다 (현재 값 유지)
+    bool required = false;   // true 이면 MissingFieldPolicy::KeepDefault 여도 반드시 있어야 한다
+    bool deprecated = false; // 폐기 예정 필드 표시 (메타데이터 · 스키마 진단용)
+    std::span<const std::string_view> aliases{}; // 읽기 시 주 이름이 없을 때 대체로 조회할 별칭 목록
+    FieldId id{};            // 태그 기반 포맷 · Reflection 용
 };
 
 template <class Sink, class T>
@@ -90,7 +93,7 @@ struct FieldCounter {
         return *this;
     }
     template <class F, class D>
-    FieldCounter& fieldOr(std::string_view, const F&, const D&) {
+    FieldCounter& fieldOr(std::string_view, const F&, const D&, const FieldOptions& = {}) {
         ++count;
         return *this;
     }
@@ -154,8 +157,8 @@ public:
     }
     // 읽을 때 없으면 defaultValue (쓰기는 field 와 같다)
     template <class F, class D>
-    OutputArchive& fieldOr(std::string_view name, const F& value, const D&) {
-        return field(name, value);
+    OutputArchive& fieldOr(std::string_view name, const F& value, const D&, const FieldOptions& options = {}) {
+        return field(name, value, options);
     }
     // 값 하나를 쓴다 (CustomSerializer 에서)
     template <class F>
@@ -184,12 +187,15 @@ public:
 
     template <class F>
     InputArchive& field(std::string_view name, F& value, const FieldOptions& options = {}) {
-        (void)readField(name, value, options.optional);
+        (void)readField(name, value, options);
         return *this;
     }
     template <class F, class D>
-    InputArchive& fieldOr(std::string_view name, F& value, const D& defaultValue) {
-        if (m_status && !readField(name, value, true) && m_status) {
+    InputArchive& fieldOr(std::string_view name, F& value, const D& defaultValue, const FieldOptions& options = {}) {
+        FieldOptions opt = options;
+        opt.optional = true;
+        opt.required = false;
+        if (m_status && !readField(name, value, opt) && m_status) {
             value = static_cast<F>(defaultValue);
         }
         return *this;
@@ -206,12 +212,13 @@ public:
 private:
     // 필드를 읽었으면 true, 없었으면 false (오류는 m_status)
     template <class F>
-    bool readField(std::string_view name, F& value, bool optional) {
+    bool readField(std::string_view name, F& value, const FieldOptions& options) {
         if (!m_status) {
             return false;
         }
         auto& ctx = m_source.context();
         auto& path = ctx.path();
+        std::string_view matchedName = name;
         auto found = m_source.enterField(name);
         if (!found) {
             path.pushKey(name);
@@ -219,15 +226,33 @@ private:
             path.pop();
             return false;
         }
+        if (!*found && !options.aliases.empty()) {
+            for (const std::string_view alias : options.aliases) {
+                auto af = m_source.enterField(alias);
+                if (!af) {
+                    path.pushKey(alias);
+                    m_status = std::unexpected(ctx.annotate(std::move(af.error())));
+                    path.pop();
+                    return false;
+                }
+                if (*af) {
+                    found = true;
+                    matchedName = alias;
+                    break;
+                }
+            }
+        }
         if (!*found) {
-            if (!optional && ctx.options().missingFields == MissingFieldPolicy::Error) {
+            const bool mustExist =
+                options.required || (!options.optional && ctx.options().missingFields == MissingFieldPolicy::Error);
+            if (mustExist) {
                 path.pushKey(name);
                 m_status = ctx.fail(SerializationErrorCode::MissingField, std::format("missing field \"{}\"", name));
                 path.pop();
             }
             return false;
         }
-        path.pushKey(name);
+        path.pushKey(matchedName);
         m_status = detail::annotate(ctx, readValue(m_source, value));
         path.pop();
         m_source.leaveField();
@@ -760,6 +785,12 @@ Status readValue(Source& source, T& value) {
             if (auto s = detail::reserveFor<Source, E>(source, *n); !s) {
                 return s;
             }
+            if constexpr (detail::IsStaticVector<U>::value) {
+                if (*n > U::capacity()) {
+                    return ctx.fail(SerializationErrorCode::OutOfRange,
+                                    std::format("array of {} elements exceeds StaticVector capacity {}", *n, U::capacity()));
+                }
+            }
             value.clear();
             if constexpr (detail::IsVector<U>::value) {
                 value.reserve(*n);
@@ -769,7 +800,13 @@ Status readValue(Source& source, T& value) {
                 if (auto s = detail::readElement(source, i, e); !s) {
                     return s;
                 }
-                value.push_back(std::move(e));
+                if constexpr (detail::IsStaticVector<U>::value) {
+                    if (!value.tryPushBack(std::move(e))) {
+                        return ctx.fail(SerializationErrorCode::OutOfRange, "StaticVector capacity exceeded");
+                    }
+                } else {
+                    value.push_back(std::move(e));
+                }
             }
         }
         return source.endArray();
@@ -823,8 +860,16 @@ Status readValue(Source& source, T& value) {
             V v{};
             Status s = detail::annotate(ctx, readValue(source, v));
             source.leaveEntry();
-            if (s && !value.emplace(key, std::move(v)).second) {
-                s = ctx.fail(SerializationErrorCode::DuplicateKey, std::format("duplicate key \"{}\"", key));
+            if (s) {
+                bool inserted = false;
+                if constexpr (detail::IsFlatMap<U>::value) {
+                    inserted = value.tryEmplace(key, std::move(v)).second;
+                } else {
+                    inserted = value.emplace(key, std::move(v)).second;
+                }
+                if (!inserted) {
+                    s = ctx.fail(SerializationErrorCode::DuplicateKey, std::format("duplicate key \"{}\"", key));
+                }
             }
             ctx.path().pop();
             if (!s) {
@@ -849,7 +894,13 @@ Status readValue(Source& source, T& value) {
             if (auto s = detail::readElement(source, i, kv); !s) {
                 return s;
             }
-            if (!value.emplace(std::move(kv.first), std::move(kv.second)).second) {
+            bool inserted = false;
+            if constexpr (detail::IsFlatMap<U>::value) {
+                inserted = value.tryEmplace(std::move(kv.first), std::move(kv.second)).second;
+            } else {
+                inserted = value.emplace(std::move(kv.first), std::move(kv.second)).second;
+            }
+            if (!inserted) {
                 ctx.path().pushIndex(i);
                 auto err = ctx.fail(SerializationErrorCode::DuplicateKey, "duplicate map key");
                 ctx.path().pop();

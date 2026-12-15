@@ -52,6 +52,8 @@ public:
         }
     }
     [[nodiscard]] usize depth() const noexcept { return m_depth; }
+    [[nodiscard]] bool isCancelled() const noexcept { return m_options.cancel.isCancelled(); }
+    [[nodiscard]] Status checkCancelled() const;
 
     // 오류에 경로 · 출처를 채운다 (이미 있으면 그대로)
     [[nodiscard]] SerializationError annotate(SerializationError e) const;

@@ -8,7 +8,9 @@
 //   lim.maxDepth = 32;                            // 더 엄격하게
 //   auto big = serivexa::SerializationLimits::trusted();  // 신뢰하는 입력
 
+#include <atomic>
 #include <compare>
+#include <concepts>
 #include <limits>
 #include <string_view>
 
@@ -17,6 +19,41 @@
 #include <serivexa/base/Types.hpp>
 
 namespace serivexa::inline SERIVEXA_ABI_NAMESPACE {
+
+// 경량 비소유 취소 토큰.
+// Axiontela::CancellationToken, std::atomic<bool> 등 임의의 취소 소스를 힙 할당 없이 연동할 수 있다.
+// 수명 규칙: CancelToken 이 참조하는 원본 플래그 · 토큰은 직렬화/역직렬화 호출이 끝날 때까지 살아 있어야 한다.
+struct CancelToken {
+    using CheckFn = bool (*)(const void*) noexcept;
+
+    CheckFn check = nullptr;
+    const void* state = nullptr;
+
+    [[nodiscard]] bool isCancelled() const noexcept { return check != nullptr && check(state); }
+    [[nodiscard]] bool canBeCancelled() const noexcept { return check != nullptr; }
+
+    // std::atomic<bool> 에서 생성
+    [[nodiscard]] static CancelToken fromFlag(const std::atomic<bool>& flag) noexcept {
+        return CancelToken{
+            [](const void* p) noexcept -> bool {
+                return static_cast<const std::atomic<bool>*>(p)->load(std::memory_order_acquire);
+            },
+            &flag,
+        };
+    }
+
+    // isCancelled() 멤버 함수를 가진 임의 타입(예: axiontela::CancellationToken)에서 생성
+    template <class T>
+        requires requires(const T& t) {
+            { t.isCancelled() } -> std::convertible_to<bool>;
+        }
+    [[nodiscard]] static CancelToken from(const T& token) noexcept {
+        return CancelToken{
+            [](const void* p) noexcept -> bool { return static_cast<const T*>(p)->isCancelled(); },
+            &token,
+        };
+    }
+};
 
 struct SerializationLimits {
     usize maxInputBytes = usize{64} << 20;       // 입력 전체 (64 MiB)
@@ -100,6 +137,7 @@ struct SerializationOptions {
     UnknownFieldPolicy unknownFields = UnknownFieldPolicy::Error;
     MissingFieldPolicy missingFields = MissingFieldPolicy::Error;
     std::string_view source{}; // 오류 메시지의 출처 (파일 경로 등) — 호출 동안만 유효하면 된다
+    CancelToken cancel{};      // 취소 요청 확인 (선택 — 호출 동안 유효해야 한다)
 };
 
 } // namespace serivexa

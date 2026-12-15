@@ -14,6 +14,8 @@
 
 #include <array>
 #include <cstddef>
+#include <deque>
+#include <list>
 #include <map>
 #include <optional>
 #include <set>
@@ -29,7 +31,10 @@
 #include <vector>
 
 #include <axiontela/collections/FixedString.hpp>
+#include <axiontela/collections/FlatMap.hpp>
+#include <axiontela/collections/FlatSet.hpp>
 #include <axiontela/collections/SmallVector.hpp>
+#include <axiontela/collections/StaticVector.hpp>
 
 #include <serivexa/base/Error.hpp>
 
@@ -68,9 +73,24 @@ template <class T, class A>
 struct IsVector<std::vector<T, A>> : std::true_type {};
 
 template <class T>
+struct IsList : std::false_type {};
+template <class T, class A>
+struct IsList<std::list<T, A>> : std::true_type {};
+
+template <class T>
+struct IsDeque : std::false_type {};
+template <class T, class A>
+struct IsDeque<std::deque<T, A>> : std::true_type {};
+
+template <class T>
 struct IsSmallVector : std::false_type {};
 template <class T, usize N>
 struct IsSmallVector<axiontela::SmallVector<T, N>> : std::true_type {};
+
+template <class T>
+struct IsStaticVector : std::false_type {};
+template <class T, usize N>
+struct IsStaticVector<axiontela::StaticVector<T, N>> : std::true_type {};
 
 template <class T>
 struct IsFixedString : std::false_type {};
@@ -103,6 +123,13 @@ template <class K, class V, class C, class A>
 struct IsMap<std::map<K, V, C, A>> : std::true_type {};
 template <class K, class V, class H, class E, class A>
 struct IsMap<std::unordered_map<K, V, H, E, A>> : std::true_type {};
+template <class K, class V, class C>
+struct IsMap<axiontela::FlatMap<K, V, C>> : std::true_type {};
+
+template <class T>
+struct IsFlatMap : std::false_type {};
+template <class K, class V, class C>
+struct IsFlatMap<axiontela::FlatMap<K, V, C>> : std::true_type {};
 
 template <class T>
 struct IsUnorderedMap : std::false_type {};
@@ -115,6 +142,8 @@ template <class K, class C, class A>
 struct IsSet<std::set<K, C, A>> : std::true_type {};
 template <class K, class H, class E, class A>
 struct IsSet<std::unordered_set<K, H, E, A>> : std::true_type {};
+template <class K, class C>
+struct IsSet<axiontela::FlatSet<K, C>> : std::true_type {};
 
 template <class T>
 struct IsUnorderedSet : std::false_type {};
@@ -221,7 +250,9 @@ struct SerializationTraits {
             return TypeKind::Tuple;
         } else if constexpr (detail::IsStdArray<U>::value) {
             return TypeKind::FixedArray;
-        } else if constexpr (detail::IsVector<U>::value || detail::IsSmallVector<U>::value || detail::IsSpan<U>::value) {
+        } else if constexpr (detail::IsVector<U>::value || detail::IsList<U>::value || detail::IsDeque<U>::value ||
+                             detail::IsSmallVector<U>::value || detail::IsStaticVector<U>::value ||
+                             detail::IsSpan<U>::value) {
             return TypeKind::DynamicArray;
         } else if constexpr (detail::IsSet<U>::value) {
             return TypeKind::Set;

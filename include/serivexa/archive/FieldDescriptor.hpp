@@ -16,7 +16,10 @@ struct FieldDescriptor {
     std::string_view name; // serialize() 가 넘긴 이름 (보통 문자열 리터럴 — 정적 수명)
     TypeKind kind = TypeKind::Unsupported;
     bool optional = false;
+    bool required = false;
+    bool deprecated = false;
     bool hasDefault = false;
+    std::vector<std::string_view> aliases;
     FieldId id{};
 };
 
@@ -27,12 +30,30 @@ public:
 
     template <class F>
     FieldListArchive& field(std::string_view name, const F&, const FieldOptions& options = {}) {
-        m_fields.push_back(FieldDescriptor{name, SerializationTraits<F>::kind, options.optional, false, options.id});
+        FieldDescriptor desc;
+        desc.name = name;
+        desc.kind = SerializationTraits<F>::kind;
+        desc.optional = options.optional;
+        desc.required = options.required;
+        desc.deprecated = options.deprecated;
+        desc.hasDefault = false;
+        desc.aliases.assign(options.aliases.begin(), options.aliases.end());
+        desc.id = options.id;
+        m_fields.push_back(std::move(desc));
         return *this;
     }
     template <class F, class D>
-    FieldListArchive& fieldOr(std::string_view name, const F&, const D&) {
-        m_fields.push_back(FieldDescriptor{name, SerializationTraits<F>::kind, true, true, {}});
+    FieldListArchive& fieldOr(std::string_view name, const F&, const D&, const FieldOptions& options = {}) {
+        FieldDescriptor desc;
+        desc.name = name;
+        desc.kind = SerializationTraits<F>::kind;
+        desc.optional = true;
+        desc.required = false;
+        desc.deprecated = options.deprecated;
+        desc.hasDefault = true;
+        desc.aliases.assign(options.aliases.begin(), options.aliases.end());
+        desc.id = options.id;
+        m_fields.push_back(std::move(desc));
         return *this;
     }
     [[nodiscard]] std::vector<FieldDescriptor> take() noexcept { return std::move(m_fields); }

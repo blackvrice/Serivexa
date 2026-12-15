@@ -1,7 +1,11 @@
 #include <serivexa/datamodel/Value.hpp>
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <format>
+
+#include <axiontela/utility/Fnv1a.hpp>
 
 namespace serivexa::inline SERIVEXA_ABI_NAMESPACE {
 
@@ -17,6 +21,102 @@ std::unexpected<SerializationError> typeError(std::string_view expected, ValueTy
 bool keyLess(const Member& a, const Member& b) noexcept {
     // std::string 비교는 char_traits<char>::lt — unsigned char 기준 (플랫폼과 무관한 바이트 순서)
     return a.first < b.first;
+}
+
+u64 fnvStep(u64 h, u8 b) noexcept {
+    h ^= static_cast<u64>(b);
+    return h * axiontela::kFnv1a64Prime;
+}
+
+u64 fnvBytes(u64 h, std::span<const u8> data) noexcept {
+    for (const u8 b : data) {
+        h = fnvStep(h, b);
+    }
+    return h;
+}
+
+u64 fnvU64(u64 h, u64 v) noexcept {
+    for (int i = 0; i < 8; ++i) {
+        h = fnvStep(h, static_cast<u8>((v >> (i * 8)) & 0xFFu));
+    }
+    return h;
+}
+
+u64 hashValueStep(u64 h, const Value& v) noexcept {
+    switch (v.type()) {
+    case ValueType::Null: return fnvStep(h, 0x00u);
+    case ValueType::Bool: return fnvStep(h, *v.getBool() ? 0x02u : 0x01u);
+    case ValueType::Int: {
+        const i64 x = *v.getInt();
+        if (x >= 0) {
+            h = fnvStep(h, 0x04u);
+            return fnvU64(h, static_cast<u64>(x));
+        }
+        h = fnvStep(h, 0x03u);
+        return fnvU64(h, static_cast<u64>(-1 - x));
+    }
+    case ValueType::UInt: {
+        h = fnvStep(h, 0x04u);
+        return fnvU64(h, *v.getUInt());
+    }
+    case ValueType::Float: {
+        f64 d = *v.getFloat();
+        if (d == 0.0) {
+            d = 0.0; // -0.0 → +0.0 정규화
+        }
+        u64 bits = std::isnan(d) ? u64{0x7FF8000000000000ULL} : std::bit_cast<u64>(d);
+        h = fnvStep(h, 0x05u);
+        return fnvU64(h, bits);
+    }
+    case ValueType::String: {
+        const auto& s = *v.getString();
+        h = fnvStep(h, 0x07u);
+        h = fnvU64(h, static_cast<u64>(s.size()));
+        return fnvBytes(h, std::span<const u8>(reinterpret_cast<const u8*>(s.data()), s.size()));
+    }
+    case ValueType::Binary: {
+        const auto& b = *v.getBinary();
+        h = fnvStep(h, 0x08u);
+        h = fnvU64(h, static_cast<u64>(b.size()));
+        return fnvBytes(h, b);
+    }
+    case ValueType::Array: {
+        const auto& a = *v.getArray();
+        h = fnvStep(h, 0x09u);
+        h = fnvU64(h, static_cast<u64>(a.size()));
+        for (const auto& e : a) {
+            h = hashValueStep(h, e);
+        }
+        return h;
+    }
+    case ValueType::Object: {
+        const auto& o = *v.getObject();
+        h = fnvStep(h, 0x0Au);
+        h = fnvU64(h, static_cast<u64>(o.size()));
+        // 키 순서와 무관한 결정론적 해시: 정렬된 포인터 순으로 결합
+        std::vector<const Member*> sorted;
+        sorted.reserve(o.size());
+        for (const auto& m : o) {
+            sorted.push_back(&m);
+        }
+        std::sort(sorted.begin(), sorted.end(), [](const Member* a, const Member* b) { return a->first < b->first; });
+        for (const Member* m : sorted) {
+            h = fnvU64(h, static_cast<u64>(m->first.size()));
+            h = fnvBytes(h, std::span<const u8>(reinterpret_cast<const u8*>(m->first.data()), m->first.size()));
+            h = hashValueStep(h, m->second);
+        }
+        return h;
+    }
+    }
+    return h;
+}
+
+usize nextPowerOfTwo(usize n) noexcept {
+    usize cap = 32;
+    while (cap < n) {
+        cap <<= 1;
+    }
+    return cap;
 }
 
 } // namespace
@@ -45,22 +145,70 @@ Object::Object(std::initializer_list<Member> members) {
     }
 }
 
-const Value* Object::find(std::string_view key) const noexcept {
-    for (const auto& m : m_members) {
-        if (m.first == key) {
-            return &m.second;
+void Object::rebuildIndex() {
+    if (m_members.size() < kHashThreshold) {
+        m_index.clear();
+        return;
+    }
+    const usize cap = nextPowerOfTwo(m_members.size() * 2);
+    m_index.assign(cap, kEmptySlot);
+    const usize mask = cap - 1;
+    for (usize i = 0; i < m_members.size(); ++i) {
+        usize slot = static_cast<usize>(axiontela::fnv1a64(m_members[i].first)) & mask;
+        while (m_index[slot] != kEmptySlot) {
+            slot = (slot + 1) & mask;
+        }
+        m_index[slot] = static_cast<u32>(i);
+    }
+}
+
+void Object::indexInsert(usize memberIdx) {
+    if (m_members.size() < kHashThreshold) {
+        return;
+    }
+    if (m_index.empty() || (m_members.size() * 10 >= m_index.size() * 6)) {
+        rebuildIndex();
+        return;
+    }
+    const usize mask = m_index.size() - 1;
+    usize slot = static_cast<usize>(axiontela::fnv1a64(m_members[memberIdx].first)) & mask;
+    while (m_index[slot] != kEmptySlot) {
+        slot = (slot + 1) & mask;
+    }
+    m_index[slot] = static_cast<u32>(memberIdx);
+}
+
+usize Object::findIndex(std::string_view key) const noexcept {
+    if (!m_index.empty()) {
+        const usize mask = m_index.size() - 1;
+        usize slot = static_cast<usize>(axiontela::fnv1a64(key)) & mask;
+        while (true) {
+            const u32 idx = m_index[slot];
+            if (idx == kEmptySlot) {
+                return m_members.size();
+            }
+            if (m_members[idx].first == key) {
+                return idx;
+            }
+            slot = (slot + 1) & mask;
         }
     }
-    return nullptr;
+    for (usize i = 0; i < m_members.size(); ++i) {
+        if (m_members[i].first == key) {
+            return i;
+        }
+    }
+    return m_members.size();
+}
+
+const Value* Object::find(std::string_view key) const noexcept {
+    const usize idx = findIndex(key);
+    return idx < m_members.size() ? &m_members[idx].second : nullptr;
 }
 
 Value* Object::find(std::string_view key) noexcept {
-    for (auto& m : m_members) {
-        if (m.first == key) {
-            return &m.second;
-        }
-    }
-    return nullptr;
+    const usize idx = findIndex(key);
+    return idx < m_members.size() ? &m_members[idx].second : nullptr;
 }
 
 Value& Object::set(std::string key, Value value) {
@@ -68,31 +216,46 @@ Value& Object::set(std::string key, Value value) {
         *existing = std::move(value);
         return *existing;
     }
-    return m_members.emplace_back(std::move(key), std::move(value)).second;
+    const usize idx = m_members.size();
+    auto& ref = m_members.emplace_back(std::move(key), std::move(value)).second;
+    indexInsert(idx);
+    return ref;
 }
 
 SerializationResult<Value*> Object::insert(std::string key, Value value) {
     if (find(key) != nullptr) {
         return makeError(SerializationErrorCode::DuplicateKey, std::format("duplicate key \"{}\"", key));
     }
-    return &m_members.emplace_back(std::move(key), std::move(value)).second;
+    const usize idx = m_members.size();
+    Value* ptr = &m_members.emplace_back(std::move(key), std::move(value)).second;
+    indexInsert(idx);
+    return ptr;
 }
 
 Value& Object::appendUnchecked(std::string key, Value value) {
-    return m_members.emplace_back(std::move(key), std::move(value)).second;
+    const usize idx = m_members.size();
+    auto& ref = m_members.emplace_back(std::move(key), std::move(value)).second;
+    indexInsert(idx);
+    return ref;
 }
 
 bool Object::erase(std::string_view key) {
-    const auto it = std::find_if(m_members.begin(), m_members.end(), [&](const Member& m) { return m.first == key; });
-    if (it == m_members.end()) {
+    const usize idx = findIndex(key);
+    if (idx >= m_members.size()) {
         return false;
     }
-    m_members.erase(it);
+    m_members.erase(m_members.begin() + static_cast<std::ptrdiff_t>(idx));
+    if (!m_index.empty()) {
+        rebuildIndex();
+    }
     return true;
 }
 
 void Object::sortKeys(bool recursive) {
     std::stable_sort(m_members.begin(), m_members.end(), keyLess);
+    if (!m_index.empty()) {
+        rebuildIndex();
+    }
     if (recursive) {
         for (auto& m : m_members) {
             m.second.sortKeysRecursive();
@@ -217,6 +380,92 @@ Value* Value::at(usize index) noexcept {
     return a != nullptr && index < a->size() ? &(*a)[index] : nullptr;
 }
 
+SerializationResult<const Value*> Value::atKey(std::string_view key) const {
+    const Object* o = getObject();
+    if (o == nullptr) {
+        return typeError("object", type());
+    }
+    const Value* v = o->find(key);
+    if (v == nullptr) {
+        return makeError(SerializationErrorCode::NotFound, std::format("key \"{}\" not found", key));
+    }
+    return v;
+}
+
+SerializationResult<Value*> Value::atKey(std::string_view key) {
+    Object* o = getObject();
+    if (o == nullptr) {
+        return typeError("object", type());
+    }
+    Value* v = o->find(key);
+    if (v == nullptr) {
+        return makeError(SerializationErrorCode::NotFound, std::format("key \"{}\" not found", key));
+    }
+    return v;
+}
+
+SerializationResult<const Value*> Value::atIndex(usize index) const {
+    const Array* a = getArray();
+    if (a == nullptr) {
+        return typeError("array", type());
+    }
+    if (index >= a->size()) {
+        return makeError(SerializationErrorCode::OutOfRange,
+                         std::format("array index {} out of range (size {})", index, a->size()));
+    }
+    return &(*a)[index];
+}
+
+SerializationResult<Value*> Value::atIndex(usize index) {
+    Array* a = getArray();
+    if (a == nullptr) {
+        return typeError("array", type());
+    }
+    if (index >= a->size()) {
+        return makeError(SerializationErrorCode::OutOfRange,
+                         std::format("array index {} out of range (size {})", index, a->size()));
+    }
+    return &(*a)[index];
+}
+
+Object& Value::ensureObject() {
+    if (Object* o = getObject()) {
+        return *o;
+    }
+    m_data = Object{};
+    return *getObject();
+}
+
+Array& Value::ensureArray() {
+    if (Array* a = getArray()) {
+        return *a;
+    }
+    m_data = Array{};
+    return *getArray();
+}
+
+SerializationResult<Value*> Value::set(std::string key, Value value) {
+    Object* o = getObject();
+    if (o == nullptr) {
+        return typeError("object", type());
+    }
+    return &o->set(std::move(key), std::move(value));
+}
+
+SerializationResult<Value*> Value::pushBack(Value value) {
+    Array* a = getArray();
+    if (a == nullptr) {
+        return typeError("array", type());
+    }
+    a->push_back(std::move(value));
+    return &a->back();
+}
+
+bool Value::erase(std::string_view key) {
+    Object* o = getObject();
+    return o != nullptr && o->erase(key);
+}
+
 const Value& Value::operator[](std::string_view key) const noexcept {
     const Value* v = find(key);
     return v != nullptr ? *v : nullValue();
@@ -256,6 +505,8 @@ usize Value::estimatedMemory() const noexcept {
     }
     return total;
 }
+
+u64 Value::hash() const noexcept { return hashValueStep(axiontela::kFnv1a64Offset, *this); }
 
 bool operator==(const Value& a, const Value& b) {
     const ValueType ta = a.type();

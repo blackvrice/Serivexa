@@ -31,6 +31,10 @@ std::string_view errorCodeName(SerializationErrorCode code) noexcept {
     case SerializationErrorCode::Unsupported: return "Unsupported";
     case SerializationErrorCode::NotFound: return "NotFound";
     case SerializationErrorCode::TestFailed: return "TestFailed";
+    case SerializationErrorCode::Cancelled: return "Cancelled";
+    case SerializationErrorCode::ValidationFailed: return "ValidationFailed";
+    case SerializationErrorCode::MigrationFailed: return "MigrationFailed";
+    case SerializationErrorCode::IoError: return "IoError";
     }
     return "Unknown";
 }
@@ -63,6 +67,11 @@ std::string SerializationError::describe() const {
     std::string out(errorCodeName(code));
     out += ": ";
     out += message;
+    if (!context.empty()) {
+        out += " (";
+        out += context;
+        out += ")";
+    }
     const std::string loc = location();
     if (!loc.empty()) {
         out += " [";
@@ -89,7 +98,11 @@ axiontela::ErrorCode toAxiontelaCode(SerializationErrorCode code) noexcept {
     case SerializationErrorCode::UnknownField:
     case SerializationErrorCode::InvalidValue:
     case SerializationErrorCode::ChecksumMismatch:
-    case SerializationErrorCode::TestFailed: return A::ValidationFailed;
+    case SerializationErrorCode::TestFailed:
+    case SerializationErrorCode::ValidationFailed:
+    case SerializationErrorCode::MigrationFailed: return A::ValidationFailed;
+    case SerializationErrorCode::Cancelled: return A::Cancelled;
+    case SerializationErrorCode::IoError: return A::IoError;
     case SerializationErrorCode::OutOfRange:
     case SerializationErrorCode::PrecisionLoss:
     case SerializationErrorCode::NonFiniteNumber:
@@ -154,7 +167,17 @@ std::string FieldPath::toPointer() const {
     return out;
 }
 
+Status SerializationContext::checkCancelled() const {
+    if (m_options.cancel.isCancelled()) {
+        return fail(SerializationErrorCode::Cancelled, "operation cancelled");
+    }
+    return {};
+}
+
 Status SerializationContext::enter() {
+    if (auto c = checkCancelled(); !c) {
+        return c;
+    }
     if (m_depth >= m_options.limits.maxDepth) {
         return fail(SerializationErrorCode::LimitExceeded,
                     std::format("nesting depth exceeds limit {}", m_options.limits.maxDepth));
@@ -181,6 +204,9 @@ std::unexpected<SerializationError> SerializationContext::fail(SerializationErro
 }
 
 Status DeserializationContext::allocate(usize bytes) {
+    if (auto c = checkCancelled(); !c) {
+        return c;
+    }
     const usize limit = limits().maxTotalAllocation;
     if (bytes > limit || m_allocated > limit - bytes) {
         return fail(SerializationErrorCode::LimitExceeded,

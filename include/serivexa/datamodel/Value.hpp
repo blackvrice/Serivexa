@@ -5,20 +5,22 @@
 //
 // 규칙
 // - Value 는 자기 데이터를 모두 소유한다 (깊은 복사 · 이동). 복사는 명시적으로 clone() 도 쓸 수 있다.
-// - Object 는 삽입 순서를 지킨다 (결정론적 필드 순서). 키 정렬이 필요하면 sortKeys() · 포맷 Writer 의 sortKeys 옵션.
-// - 정수: 음수는 Int, 그 밖은 생성자 타입을 따른다. Int 와 UInt 는 같은 수학적 값이면 같다 (operator==).
+// - Object 는 삽입 순서를 지킨다 (결정론적 필드 순서). 16개 이상이면 내부 해시 색인을 자동 구축해 O(1) 조회한다.
+//   키 정렬이 필요하면 sortKeys() · 포맷 Writer 의 sortKeys 옵션.
+// - 정수: 음수는 Int, 그 밖은 생성자 타입을 따른다. Int 와 UInt 는 같은 수학적 값이면 같다 (operator== · hash()).
 // - 암묵적 손실 변환이 없다: asInt() 는 Float 을 받지 않고, asDouble() 은 2^53 을 넘는 정수를 PrecisionLoss 로 거절하며,
 //   asString() 은 Binary 를 받지 않는다 (반대도 같다).
 // - 없는 키 · 범위 밖 인덱스의 const operator[] 는 Null 값 (정적 객체) 을 돌려준다 — 체인 접근이 안전하다.
-//   쓰기는 Object::set · Array::push_back 로 한다 (operator[] 로 만들지 않는다).
+//   쓰기는 Object::set · Value::set · Array::push_back · Value::pushBack 로 한다.
 //
-// 스레드 안전: 값 타입. 같은 Value 를 여러 스레드가 읽기만 하는 것은 안전하다.
+// 스레드 안전: 값 타입. 같은 Value 를 여러 스레드가 읽기만 하는 것은 안전하다 (해시 색인이 이미 구축된 경우).
 //
 //   serivexa::Value v = serivexa::Object{{"name", "Player"}, {"level", 10}};
 //   auto level = v["level"].asInt();          // SerializationResult<i64> = 10
 //   auto missing = v["nope"]["deep"].isNull(); // true
 
 #include <concepts>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <span>
@@ -42,7 +44,8 @@ using Array = std::vector<Value>;
 using Bytes = std::vector<u8>;
 using Member = std::pair<std::string, Value>;
 
-// 삽입 순서를 지키는 키 → 값 표. 키 검색은 선형 (작은 객체가 대부분) — 큰 객체의 빠른 검색은 [계획] v0.6 (측정 뒤).
+// 삽입 순서를 지키는 키 → 값 표.
+// 원소가 16개 미만이면 선형 탐색, 16개 이상이면 내부 오픈-어드레싱 해시 색인을 자동 구축해 O(1) 조회한다.
 class Object {
 public:
     Object() = default;
@@ -82,7 +85,16 @@ public:
     friend bool operator==(const Object& a, const Object& b);
 
 private:
+    static constexpr usize kHashThreshold = 16;
+    static constexpr u32 kEmptySlot = ~u32{0};
+
+    [[nodiscard]] usize findIndex(std::string_view key) const noexcept;
+    void rebuildIndex();
+    void indexInsert(usize memberIdx);
+    void invalidateIndex() noexcept { m_index.clear(); }
+
     std::vector<Member> m_members;
+    std::vector<u32> m_index; // 2의 거듭제곱 크기 오픈-어드레싱 색인 (m_members 인덱스 저장; 변경 시 갱신 → const 읽기 안전)
 };
 
 class Value {
@@ -162,22 +174,52 @@ public:
 
     // --- 직접 접근 (타입이 다르면 nullptr) --------------------------------------
     [[nodiscard]] const bool* getBool() const noexcept { return std::get_if<bool>(&m_data); }
+    [[nodiscard]] bool* getBool() noexcept { return std::get_if<bool>(&m_data); }
     [[nodiscard]] const i64* getInt() const noexcept { return std::get_if<i64>(&m_data); }
+    [[nodiscard]] i64* getInt() noexcept { return std::get_if<i64>(&m_data); }
     [[nodiscard]] const u64* getUInt() const noexcept { return std::get_if<u64>(&m_data); }
+    [[nodiscard]] u64* getUInt() noexcept { return std::get_if<u64>(&m_data); }
     [[nodiscard]] const f64* getFloat() const noexcept { return std::get_if<f64>(&m_data); }
+    [[nodiscard]] f64* getFloat() noexcept { return std::get_if<f64>(&m_data); }
     [[nodiscard]] const std::string* getString() const noexcept { return std::get_if<std::string>(&m_data); }
     [[nodiscard]] std::string* getString() noexcept { return std::get_if<std::string>(&m_data); }
     [[nodiscard]] const Bytes* getBinary() const noexcept { return std::get_if<Bytes>(&m_data); }
+    [[nodiscard]] Bytes* getBinary() noexcept { return std::get_if<Bytes>(&m_data); }
     [[nodiscard]] const Array* getArray() const noexcept { return std::get_if<Array>(&m_data); }
     [[nodiscard]] Array* getArray() noexcept { return std::get_if<Array>(&m_data); }
     [[nodiscard]] const Object* getObject() const noexcept { return std::get_if<Object>(&m_data); }
     [[nodiscard]] Object* getObject() noexcept { return std::get_if<Object>(&m_data); }
 
-    // --- 검색 -----------------------------------------------------------------
+    // --- Visitor ---------------------------------------------------------------
+    template <class Visitor>
+    decltype(auto) visit(Visitor&& visitor) const {
+        return std::visit(std::forward<Visitor>(visitor), m_data);
+    }
+    template <class Visitor>
+    decltype(auto) visit(Visitor&& visitor) {
+        return std::visit(std::forward<Visitor>(visitor), m_data);
+    }
+
+    // --- 검색 · 제자리 수정 -----------------------------------------------------
     [[nodiscard]] const Value* find(std::string_view key) const noexcept;
     [[nodiscard]] Value* find(std::string_view key) noexcept;
     [[nodiscard]] const Value* at(usize index) const noexcept;
     [[nodiscard]] Value* at(usize index) noexcept;
+    [[nodiscard]] SerializationResult<const Value*> atKey(std::string_view key) const;
+    [[nodiscard]] SerializationResult<Value*> atKey(std::string_view key);
+    [[nodiscard]] SerializationResult<const Value*> atIndex(usize index) const;
+    [[nodiscard]] SerializationResult<Value*> atIndex(usize index);
+
+    // Object / Array 로 제자리 보장 (다른 타입이면 Object / Array 로 교체)
+    Object& ensureObject();
+    Array& ensureArray();
+    // 현재 값이 Object 일 때 키를 설정 (Object 가 아니면 TypeMismatch)
+    [[nodiscard]] SerializationResult<Value*> set(std::string key, Value value);
+    // 현재 값이 Array 일 때 끝에 추가 (Array 가 아니면 TypeMismatch)
+    [[nodiscard]] SerializationResult<Value*> pushBack(Value value);
+    // 현재 값이 Object 일 때 키 삭제
+    bool erase(std::string_view key);
+
     // 없으면 Null 값 (읽기 전용 정적 객체)
     [[nodiscard]] const Value& operator[](std::string_view key) const noexcept;
     [[nodiscard]] const Value& operator[](usize index) const noexcept;
@@ -197,6 +239,10 @@ public:
     // 이 Value 가 차지하는 메모리 추정 (sizeof + 힙). 한도 검사 · 진단용
     [[nodiscard]] usize estimatedMemory() const noexcept;
 
+    // 결정론적 FNV-1a 64 해시: Int/UInt 수학적 동치, Object 키 순서 무관, -0.0 == +0.0 정규화.
+    // a == b 이면 항상 a.hash() == b.hash() (암호학적 해시가 아니다).
+    [[nodiscard]] u64 hash() const noexcept;
+
     // 의미 비교: Int/UInt 는 수학적 값으로, Object 는 키 순서와 무관하게, Float 은 IEEE == (NaN ≠ NaN)
     friend bool operator==(const Value& a, const Value& b);
 
@@ -206,10 +252,15 @@ private:
     std::variant<std::monostate, bool, i64, u64, f64, std::string, Bytes, Array, Object> m_data;
 };
 
+[[nodiscard]] inline u64 hashValue(const Value& value) noexcept { return value.hash(); }
+
 inline usize Object::size() const noexcept { return m_members.size(); }
 inline bool Object::empty() const noexcept { return m_members.empty(); }
 inline void Object::reserve(usize n) { m_members.reserve(n); }
-inline void Object::clear() noexcept { m_members.clear(); }
+inline void Object::clear() noexcept {
+    m_members.clear();
+    m_index.clear();
+}
 inline Object::iterator Object::begin() noexcept { return m_members.begin(); }
 inline Object::iterator Object::end() noexcept { return m_members.end(); }
 inline Object::const_iterator Object::begin() const noexcept { return m_members.begin(); }
@@ -218,3 +269,10 @@ inline const Member& Object::at(usize index) const { return m_members[index]; }
 inline Member& Object::at(usize index) { return m_members[index]; }
 
 } // namespace serivexa
+
+template <>
+struct std::hash<serivexa::Value> {
+    [[nodiscard]] std::size_t operator()(const serivexa::Value& v) const noexcept {
+        return static_cast<std::size_t>(v.hash());
+    }
+};
