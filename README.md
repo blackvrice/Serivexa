@@ -4,7 +4,7 @@
 one mapping layer for your types, and strict, deterministic JSON and binary formats that are safe to feed with
 untrusted input.
 
-> 상태: **v0.1.0** (첫 공개). 공개 API 는 0.x 동안 MINOR 마다 바뀔 수 있다 (ABI 이름공간 `serivexa::abi_v0_1`).
+> 상태: **v0.2.0** (Axiontela **v0.3.0** 기반). 공개 API 는 0.x 동안 MINOR 마다 바뀔 수 있다 (ABI 이름공간 `serivexa::abi_v0_2`).
 
 ```cpp
 #include <serivexa/json/Json.hpp>
@@ -26,15 +26,15 @@ auto text = serivexa::json::serialize(Player{1, "Player", 10});      // {"id":1,
 auto back = serivexa::json::deserialize<Player>(*text);              // SerializationResult<Player>
 ```
 
-## What you get (v0.1.0)
+## What you get (v0.2.0)
 
 | Module | Target | What |
 |---|---|---|
-| Base | `Serivexa::Base` | `SerializationError` (code · JSON Pointer path · byte offset · line:column), configurable `SerializationLimits`, contexts, strict UTF-8 and Base64 |
-| DataModel | `Serivexa::DataModel` | `Value` — ordered dynamic document (null/bool/i64/u64/f64/string/binary/array/object) |
-| Archive | `Serivexa::Archive` | Format-independent mapping: member/free `serialize`, `TypeAdapter`, `CustomSerializer`, std containers, `optional`/`variant`/`tuple`, field policies |
-| Binary | `Serivexa::Binary` | **SVXB** self-describing tagged binary (header, data version, FNV-1a64 checksum, canonical decoding) and the **Genesyra legacy codec** (byte-identical to Sandbox `BinaryCodec`) |
-| Json | `Serivexa::Json` | Strict RFC 8259 parser (SAX + DOM, optional JSONC), writer matching `nlohmann::json::dump()` layout, JSON Pointer / Patch / Merge Patch |
+| Base | `Serivexa::Base` | `SerializationError` (code · context · JSON Pointer path · byte offset · line:column), `SerializationLimits`, `CancelToken`, minimal `ByteInputStream`/`ByteOutputStream` (`Stream.hpp`), strict UTF-8 and Base64 |
+| DataModel | `Serivexa::DataModel` | `Value` (ordered `Object` with ≥16 hash index, `visit`, deterministic `hash()`), non-owning `ValueView` / `MutableValueView` |
+| Archive | `Serivexa::Archive` | Format-independent mapping (`serialize`, `TypeAdapter`, `CustomSerializer`, std & Axiontela containers, `required`/`aliases`/`deprecated`), **Schema Migration** (`MigrationRegistry`), **Field Validation** (`Validation.hpp`), **Deterministic HashSink** (`HashSink.hpp`) |
+| Binary | `Serivexa::Binary` | **SVXB** self-describing tagged binary (header, `dataVersion`, FNV-1a64 checksum, canonical decoding), streaming SVXB & `BinaryValueView`, `deserializeMigrated`, and **Genesyra legacy codec** |
+| Json | `Serivexa::Json` | Strict RFC 8259 parser (SAX + DOM, optional JSONC), writer matching `nlohmann::json::dump()` layout, JSON Pointer / Patch / Merge Patch, **Streaming JSON** (`StreamJsonWriter`, `IncrementalJsonParser`, **JSON Lines**) |
 
 Every decoder treats its input as hostile: depth, sizes, element counts and total allocation are bounded
 (`SerializationLimits`), and errors are values (`std::expected`), never exceptions or crashes.
@@ -51,7 +51,7 @@ serivexa_dependency(MODE PACKAGE LOCKFILE ${CMAKE_SOURCE_DIR}/serivexa.lock.json
 target_link_libraries(app PRIVATE Serivexa::Json)
 ```
 
-or point `CMAKE_PREFIX_PATH` at unpacked Serivexa and Axiontela packages and `find_package(Serivexa 0.1 CONFIG REQUIRED)`.
+or point `CMAKE_PREFIX_PATH` at unpacked Serivexa and Axiontela packages and `find_package(Serivexa 0.2 CONFIG REQUIRED)`.
 See [docs/QUICKSTART.md](docs/QUICKSTART.md) and [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ## Build from source

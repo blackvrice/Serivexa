@@ -1,5 +1,30 @@
 # 개발 기록
 
+## v0.2.0 — 2026-12-15
+
+### 환경
+
+Windows 11 x64, Visual Studio 2022 Community (MSVC 19.44.35228), CMake + Ninja Multi-Config, Axiontela **0.3.0**
+(로컬 검증 패키지 `Axiontela-0.3.0-windows-x64-msvc.zip`, SHA-256 `fcfab6db…c04761`). Sandbox 오라클: `E:/source/Sandbox-serivexa`.
+
+### 실행한 검증과 결과
+
+| 검증 | 결과 |
+|---|---|
+| `ctest --preset windows-msvc-debug` | **14/14 통과** (신규 단위 테스트 5개 파일 포함, SandboxOracle · ModuleDependencies 린트 통과) |
+| `ctest --preset windows-msvc-release` | **14/14 통과** (전체 2.80초, FuzzSmoke 20,000회 0.12초 위반 0) |
+| 경고 | `/W4 /permissive- /WX` 경고 0 |
+| `SerivexaBenchmarks` (Release) | 1 MB JSON Parse 64.7 MB/s (nlohmann 55.1 MB/s), 1 MB JSON Write 172.9 MB/s (최적화 전 80.7 MB/s 대비 2.14x, 할당 31,107 → 35회), SVXB Encode 319.0 MB/s, Batch 4T 1,129.8 MB/s ([BENCHMARK_RESULTS](performance/BENCHMARK_RESULTS.md)) |
+| `tools/package.cmake` | `Serivexa-0.2.0-windows-x64-msvc.zip` (`a10c76ee…49a68da`) + symbols (`62299483…cc33a3f`), manifest 에 Axiontela 0.3.0 exact 기록 |
+| `tools/test_consumer.cmake` | 체크섬 48파일 OK, 소스 유출 0, `find_package` Debug/Release 2/2 통과, `LOCKFILE` (빈 캐시 file:// 다운로드 + SHA-256) Debug/Release 2/2 통과 |
+
+### 실행하지 않은 것 / 보류 사항 (정직하게)
+
+- **Linux (GCC/Clang + ASan/UBSan + libFuzzer) · macOS arm64** 는 로컬 Windows 환경에서 실행하지 않았다. Axiontela v0.3.0 GitHub Release 바이너리 공개 후 `axiontela.lock.json` 에 Linux/macOS HTTPS URL 및 SHA-256 을 등록하고 CI 에서 검증해야 한다.
+- Windows MSVC ASan 프리셋(`windows-msvc-asan`)은 Axiontela 정적 패키지가 비-ASan 으로 빌드되어 있어 별도 실행하지 않았다.
+
+---
+
 ## v0.1.0 — 2026-12-09
 
 ### 환경

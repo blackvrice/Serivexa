@@ -7,7 +7,7 @@
 .\build.cmd --build --preset windows-msvc-debug
 .\build.cmd ctest --preset windows-msvc-debug
 cmake -DPRESET=windows-msvc -P tools/package.cmake                      # Debug + Release 빌드 뒤
-cmake "-DPACKAGE_DIR=out/packages/Serivexa-0.1.0-windows-x64-msvc" -P tools/test_consumer.cmake   # build.cmd 로 감쌀 때 -D 인자는 따옴표로
+cmake "-DPACKAGE_DIR=out/packages/Serivexa-0.2.0-windows-x64-msvc" -P tools/test_consumer.cmake   # build.cmd 로 감쌀 때 -D 인자는 따옴표로
 ```
 
 `build.cmd` 는 VS 2022 개발자 환경 안에서 인자를 실행한다 (`vswhere.exe` 경고는 무해). Linux/macOS 는 프리셋을 직접.

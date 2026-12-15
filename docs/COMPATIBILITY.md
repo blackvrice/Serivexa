@@ -43,11 +43,11 @@ RFC 3629 (UTF-8) — 각 RFC 의 예제가 단위 테스트에 있다.
 
 ## 4. 플랫폼
 
-| 플랫폼 | 상태 (v0.1.0) |
+| 플랫폼 | 상태 (v0.2.0) |
 |---|---|
-| Windows x64, MSVC 19.44 (VS 2022 17.14) | 로컬 빌드 · 전체 테스트 통과 (Debug · Release), 바이너리 패키지 |
-| Linux x64 GCC 14 / Clang 19 (+ ASan/UBSan) | CI 구성 — 이 릴리스 시점에 로컬 검증하지 않았다 ([DEVELOPMENT_LOG](DEVELOPMENT_LOG.md)) |
-| macOS arm64 AppleClang | CI 구성 — 위와 같음 |
+| Windows x64, MSVC 19.44 (VS 2022 17.14) | 로컬 빌드 · 전체 테스트 통과 (Debug · Release 14/14), 바이너리 패키지 및 소비자 검증 (find_package + lockfile) 통과 |
+| Linux x64 GCC 14 / Clang 19 (+ ASan/UBSan) | CI 구성 — Axiontela v0.3.0 Linux 릴리스 패키지 공개 후 CI 검증 예정 ([DEVELOPMENT_LOG](DEVELOPMENT_LOG.md)) |
+| macOS arm64 AppleClang | CI 구성 — Axiontela v0.3.0 macOS 릴리스 패키지 공개 후 CI 검증 예정 |
 
 ## 5. 버전 정책
 

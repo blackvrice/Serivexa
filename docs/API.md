@@ -1,6 +1,6 @@
-# API 참조 (v0.1.0)
+# API 참조 (v0.2.0)
 
-모든 공개 이름은 `serivexa` 이름공간 (실제로는 ABI 인라인 이름공간 `serivexa::abi_v0_1`) 에 있다. 헤더는
+모든 공개 이름은 `serivexa` 이름공간 (실제로는 ABI 인라인 이름공간 `serivexa::abi_v0_2`) 에 있다. 헤더는
 `<serivexa/<module>/…>`. 실패할 수 있는 함수는 예외 대신 `SerializationResult<T>` (= `std::expected<T,
 SerializationError>`) 또는 `Status` (= `SerializationResult<void>`) 를 돌려준다.
 
@@ -8,13 +8,14 @@ SerializationError>`) 또는 `Status` (= `SerializationResult<void>`) 를 돌려
 
 | 헤더 | 이름 | 설명 |
 |---|---|---|
-| `base/Error.hpp` | `SerializationErrorCode` | `InvalidArgument` `UnexpectedEnd` `InvalidSyntax` `InvalidUtf8` `InvalidEscape` `InvalidNumber` `TypeMismatch` `OutOfRange` `PrecisionLoss` `NonFiniteNumber` `LimitExceeded` `DuplicateKey` `MissingField` `UnknownField` `InvalidHeader` `ChecksumMismatch` `VersionMismatch` `TrailingData` `InvalidValue` `Unsupported` `NotFound` `TestFailed` |
-| | `SerializationError` | `code`, `message`, `fieldPath` (JSON Pointer, 예 `/players/3/name`), `source` (파일 이름 등), `byteOffset` (`kNoOffset` = 없음), `line` · `column` (텍스트, 1부터). `describe()` = `"InvalidSyntax: unexpected character 'x' [cfg.json:3:4, offset 16, at /a/1]"` 꼴, `toAxiontelaError()` |
+| `base/Error.hpp` | `SerializationErrorCode` | 기존 23종 + `Cancelled`, `ValidationFailed`, `MigrationFailed`, `IoError` (값 불변, 끝에만 추가) |
+| | `SerializationError` | `code`, `message`, `context`, `fieldPath` (JSON Pointer), `source`, `byteOffset`, `line` · `column`, 체인 빌더 (`withPath`/`withContext` 등), `describe()`, `toAxiontelaError()` |
 | | `makeError`, `makeErrorAt`, `errorCodeName`, `toAxiontelaResult` | |
-| `base/Options.hpp` | `SerializationLimits` | `maxInputBytes` 64 MiB · `maxDepth` 128 · `maxStringBytes` 16 MiB · `maxBinaryBytes` 16 MiB · `maxArrayElements` 1 Mi · `maxObjectMembers` 1 Mi · `maxTotalAllocation` 256 MiB · `maxOutputBytes` 256 MiB; `trusted()` |
-| | `SerializationOptions` | `limits`, `deterministic`, `unknownFields` (`Error` · `Ignore`), `missingFields` (`Error` · `KeepDefault`), `source` |
+| `base/Options.hpp` | `SerializationLimits`, `CancelToken` | `maxInputBytes` 64 MiB · `maxDepth` 128 · `maxStringBytes` 16 MiB · `maxBinaryBytes` 16 MiB · `maxArrayElements` 1 Mi · `maxObjectMembers` 1 Mi · `maxTotalAllocation` 256 MiB · `maxOutputBytes` 256 MiB; `CancelToken::fromFlag` / `CancelToken::from<T>` |
+| | `SerializationOptions` | `limits`, `deterministic`, `unknownFields`, `missingFields`, `source`, `cancel` |
 | | `DataVersion`, `FieldId`, `TypeId::fromName`, `FormatType`, `Endian`, `Encoding` | |
-| `base/Context.hpp` | `FieldPath`, `SerializationContext`, `DeserializationContext`, `DepthGuard` | 포맷 구현용 (경로 · 깊이 · 할당 예산) |
+| `base/Context.hpp` | `FieldPath`, `SerializationContext`, `DeserializationContext`, `DepthGuard` | 경로(비할당 `pushKey` · `pushKeyOwned`) · 깊이 · 할당 예산 · 취소 검사 |
+| `base/Stream.hpp` | `ByteInputStream`, `ByteOutputStream` | 포맷 독립 최소 바이트 스트림 추상화. `MemoryInputStream`, `MemoryOutputStream`, `StringOutputStream`, `BufferedInputStream`, `BufferedOutputStream`, `StdIStreamAdapter`, `StdOStreamAdapter`, `readExact`, `writeAll` |
 | `base/Utf8.hpp` | `findInvalidUtf8`, `isValidUtf8` | 엄격 (과잉 길이 · 서로게이트 · U+10FFFF 초과 거절) |
 | `base/Base64.hpp` | `encodeBase64`, `appendBase64`, `decodeBase64` | RFC 4648, 엄격 (패딩 · 남는 비트 0) |
 | `base/Version.hpp` (생성) | `kSdkVersion`, `kSdkVersionString`, `kAxiontelaVersionString`, `SERIVEXA_*` 매크로 | |
@@ -31,7 +32,8 @@ SerializationError>`) 또는 `Status` (= `SerializationResult<void>`) 를 돌려
 - 탐색: `find(key)`, `at(key)` / `at(index)` (→ Result), `operator[]` (없으면 공유 null), `size()`.
 - `Object`: 삽입 순서 보존, `find` `contains` `set` `insert` (중복 → `DuplicateKey`) `erase` `sortKeys(recursive)`. 16개
   이상이면 해시 색인. `operator==` 는 키 순서를 보지 않는다.
-- `Value::operator==` 는 의미 비교 (`Int 1 == UInt 1`, Float 은 IEEE 비교). `sortKeysRecursive()`, `estimatedMemory()`.
+- `Value::operator==` 는 의미 비교 (`Int 1 == UInt 1`, Float 은 IEEE 비교). `visit()`, `hash()` / `std::hash<Value>`, `sortKeysRecursive()`, `estimatedMemory()`, 제자리 수정 (`ensureObject`/`ensureArray`/`set`/`pushBack`/`erase`/`atKey`/`atIndex`).
+- `datamodel/ValueView.hpp`: 비소유 뷰 `ConstValueView` (`ValueView`) · `MutableValueView` (원본 `Value` 수명 종속, 소유권 복사는 `toOwned()`).
 
 ## Archive — `Serivexa::Archive` (헤더 전용)
 
@@ -66,7 +68,12 @@ template <class Archive> void serialize(Archive& ar, Team& t);   // 또는 자�
   멈추고 (이후 호출은 무시) 오류에 필드 경로를 붙인다.
 - `archive/ValueArchive.hpp`: `toValue(obj, options)`, `fromValue(value, out, options, ValueReadOptions)`,
   `fromValue<T>(value)`. `ValueReadOptions{allowBorrowedStrings, acceptBase64Binary}`.
-- `archive/FieldDescriptor.hpp`: `describeFields<T>()` → 필드 이름 · 순서 · 종류 · optional 여부 (도구 · 스키마 생성용).
+- `archive/FieldDescriptor.hpp`: `describeFields<T>()` → 필드 이름 · 순서 · 종류 · optional · required · deprecated · aliases.
+- `archive/Migration.hpp`: `MigrationRegistry`, `MigrationStep`, `TypeVersion`, `migrate(type, doc, from, target)` (연속 체인, 누락/미래 버전 거부, 후행 검증기), `migration::{renameField, removeField, addFieldWithDefault, convertField, migrateNestedObject, migrateArrayElements, detectVersion}`.
+- `archive/Validation.hpp`: `ObjectValidator`, `ValueValidator`, `ValidationReport`, `validators::{range, stringLength, nonEmptyString, arrayLength, enumIn, custom}`.
+- `archive/HashSink.hpp`: `HashSink`, `HashOptions`, `FloatHashPolicy` (`ExactIeee`/`CanonicalZeroAndNaN`/`Quantized`), `hashObject(obj, options)`.
+- 추가 지원 컨테이너 (v0.2): `std::list`, `std::deque`, `axiontela::StaticVector<T, N>`, `axiontela::FlatMap<K, V>`, `axiontela::FlatSet<K>`.
+- `FieldOptions`: `optional`, `required`, `deprecated`, `aliases`, `id`.
 - 새 포맷 구현: Sink/Source 프로토콜은 `archive/Archive.hpp` 머리 주석에 있다.
 
 ## Binary — `Serivexa::Binary`
@@ -88,6 +95,8 @@ template <class Archive> void serialize(Archive& ar, Team& t);   // 또는 자�
 `deserializeInto`, `Options{maxSmallVectorElements = 4096, maxVectorElements, maxStringBytes, maxDepth, userData, source}`.
 `userData` 는 `CustomSerializer` 가 `ar.userData()` 로 받는 실행 시 문맥 (예: EntityRefCodec).
 
+`binary/BinaryStream.hpp`: `writeStream` · `serializeStream` · `readStream` · `deserializeStream<T>` (다중 SVXB 프레임 경계 안전), `deserializeMigrated<T>` (SVXB `dataVersion` + `MigrationRegistry`), `BinaryValueView` (복사 없는 SVXB payload 뷰).
+
 ## Json — `Serivexa::Json`
 
 | 헤더 | 이름 |
@@ -96,6 +105,7 @@ template <class Archive> void serialize(Archive& ar, Team& t);   // 또는 자�
 | `json/JsonReader.hpp` | `parse(text, ParseOptions)` → `Value`; `parse(text, JsonHandler&, …)` (SAX); `ParseOptions{serialization, duplicateKeys, bigIntegers, allowComments, allowTrailingCommas, allowByteOrderMark, acceptBase64Binary; jsonc()}` |
 | `json/JsonWriter.hpp` | `write(Value, WriteOptions)` · `writeTo`; `WriteOptions{indent = -1, indentChar, sortKeys, ensureAscii, nonFinite, binary, doubleFormat, serialization}`; `appendDouble`, `appendQuoted`; `JsonWriter` (Sink) |
 | `json/JsonPointer.hpp` | `JsonPointer::parse/toString/parent/child/resolve/get` (RFC 6901), `parseArrayIndex`, `applyPatch` (RFC 6902, 원자적 — 실패 시 문서 그대로, 오류 경로 `/<연산 번호>`), `applyMergePatch` · `createMergePatch` (RFC 7386) |
+| `json/JsonStream.hpp` | `StreamJsonWriter` · `serializeStream` · `writeStream`, `IncrementalJsonParser` · `parseStream` · `deserializeStream<T>`, `JsonLinesWriter` · `JsonLinesReader` (NDJSON) |
 
 ## 링크
 

@@ -4,10 +4,10 @@
 
 | 항목 | 값 |
 |---|---|
-| 버전 | **0.1.0** — `axiontela.lock.json` 에 고정 (최신 자동 사용 없음) |
-| 받는 곳 | GitHub Release `blackvrice/Axiontela` v0.1.0 (windows-x64-msvc · linux-x64-gnu · macos-arm64-appleclang) |
-| 검증 | 아카이브 SHA-256 (잠금 파일) → 캐시 `%LOCALAPPDATA%/axiontela/cache/Axiontela/0.1.0/<platform>/` |
-| 쓰는 컴포넌트 | Base · Utility · Text · Serialization · Collections · Diagnostics (테스트는 Math 도) |
+| 버전 | **0.3.0** — `axiontela.lock.json` 에 고정 (최신 자동 사용 없음) |
+| 받는 곳 | 로컬 검증 패키지 (`file:///E:/source/Axiontela/out/packages/Axiontela-0.3.0-windows-x64-msvc.zip`, SHA-256 `fcfab6db…c04761`); GitHub Release 공개 후 HTTPS URL 및 Linux/macOS 패키지 체크섬으로 교체 예정 |
+| 검증 | 아카이브 SHA-256 (잠금 파일) → 캐시 `%LOCALAPPDATA%/axiontela/cache/Axiontela/0.3.0/<platform>/` |
+| 쓰는 컴포넌트 | Base · Utility · Text · Serialization · Collections · Diagnostics (테스트는 Math, 벤치마크는 Task 도) |
 | 연결 | `cmake/AxiontelaDependency.cmake` (Axiontela 가 배포하는 소비자 스크립트 그대로) |
 
 ### 모드 (`SERIVEXA_AXIONTELA_MODE`)

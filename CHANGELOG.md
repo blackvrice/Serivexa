@@ -2,6 +2,41 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/), 버전: [SemVer](https://semver.org/) (0.x 는 MINOR 가 호환을 깰 수 있다).
 
+## [0.2.0] — 2026-12-15
+
+스키마 진화 · 필드 검증 · 결정론적 해시 · 스트리밍 직렬화 · Axiontela v0.3.0 연동.
+
+### Added
+
+- **Base**:
+  - `SerializationErrorCode` 확장 (`Cancelled`, `ValidationFailed`, `MigrationFailed`, `IoError`; 기존 코드 값 불변).
+  - `SerializationError::context` 및 체인 빌더 (`withPath`, `withSource`, `withContext`, `withOffset`, `withLineColumn`), `makeErrorAt(..., line, column)`.
+  - 경량 비소유 취소 토큰 `CancelToken` (`fromFlag`, `from<T>` — `axiontela::CancellationToken` 등 0-overhead 연동) 및 `SerializationOptions::cancel`.
+  - `base/Stream.hpp`: 포맷 독립 최소 바이트 스트림 추상화 (`ByteInputStream`, `ByteOutputStream`, `MemoryInputStream`, `MemoryOutputStream`, `StringOutputStream`, `BufferedInputStream`, `BufferedOutputStream`, `StdIStreamAdapter`, `StdOStreamAdapter`, `readExact`, `writeAll`).
+- **DataModel**:
+  - `Object` 16개 이상 오픈-어드레싱 해시 색인 (`find`/`set`/`insert`/`erase`/`sortKeys` 일관성 유지, 삽입 순서 보존).
+  - `Value::visit`, 결정론적 `Value::hash()` / `hashValue()` / `std::hash<Value>`, 제자리 수정 헬퍼 (`ensureObject`, `ensureArray`, `set`, `pushBack`, `erase`, `atKey`, `atIndex`), non-const 스칼라 접근자.
+  - `datamodel/ValueView.hpp`: 비소유 뷰 `ConstValueView` (`ValueView`) · `MutableValueView` (수명 규칙 명시, `toOwned()` 소유권 분리).
+- **Archive**:
+  - 컨테이너 확장: `std::list`, `std::deque`, `axiontela::StaticVector<T, N>`, `axiontela::FlatMap<K, V>`, `axiontela::FlatSet<K>`.
+  - `FieldOptions` 확장: `required`, `deprecated`, `aliases` (별칭 기반 역직렬화 fallback) 및 `FieldDescriptor` 반영.
+  - `archive/Migration.hpp`: `MigrationRegistry`, `MigrationStep`, `TypeVersion`, 최단 체인 탐색 (`v1 → v2 → v3`), 누락 단계/미래 버전 거부, 후행 검증기, 필드 변환 헬퍼 (`renameField`, `removeField`, `addFieldWithDefault`, `convertField`, `migrateNestedObject`, `migrateArrayElements`, `detectVersion`).
+  - `archive/Validation.hpp`: `ObjectValidator`, `ValueValidator`, `ValidationReport`, 내장 검증기 (`range`, `stringLength`, `nonEmptyString`, `arrayLength`, `enumIn`, `custom`), 중첩 경로 JSON Pointer 보고.
+  - `archive/HashSink.hpp`: Archive 기반 결정론적 FNV-1a 64 `HashSink` / `hashObject` (정규 필드 순서, `FloatHashPolicy::ExactIeee` / `CanonicalZeroAndNaN` / `Quantized`).
+- **Json**:
+  - `json/JsonStream.hpp`: `StreamJsonWriter`, `serializeStream`, `writeStream`, `IncrementalJsonParser`, `parseStream`, `deserializeStream`, `JsonLinesWriter`, `JsonLinesReader` (NDJSON).
+- **Binary**:
+  - `binary/BinaryStream.hpp`: 다중 SVXB 프레임 경계 안전 `writeStream` / `serializeStream` / `readStream` / `deserializeStream`, SVXB `dataVersion` 연동 `deserializeMigrated<T>`, 복사 없는 `BinaryValueView`.
+- **성능 · 테스트 · 벤치마크**:
+  - `benchmarks/`: 자체 경량 Release 벤치마크 하네스 (Serivexa JSON vs nlohmann/json 3.12.0 vs SVXB Binary, JSON Lines, Axiontela `JobSystem` 4스레드 병렬 배치).
+  - `tests/fuzz/`: `fuzz_smoke.cpp` v0.2.0 신규 경로 확대 및 `SERIVEXA_ENABLE_FUZZING` libFuzzer 타깃 (`fuzz_libfuzzer.cpp`).
+
+### Changed
+
+- **의존성**: Axiontela `0.1.0` → **`0.3.0`** (`axiontela.lock.json`, `SerivexaConfig`, `manifest.json`).
+- **ABI**: `serivexa::abi_v0_1` → **`serivexa::abi_v0_2`** (`SERIVEXA_ABI_TAG = "0.2"`).
+- **성능 최적화**: `json::appendDouble`/`appendExponent` 스택 버퍼 전환 및 `FieldPath::pushKey` 비할당 `std::string_view` 전환으로 1 MB JSON 직렬화 힙 할당 31,107회 → 35회(889배 감소), 처리량 80.7 → 172.9 MB/s (2.14x 향상).
+
 ## [0.1.0] — 2026-12-09
 
 첫 릴리스.
