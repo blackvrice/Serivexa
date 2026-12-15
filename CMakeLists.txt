@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(Serivexa VERSION 0.1.0 DESCRIPTION "Cross-platform C++23 serialization SDK" LANGUAGES CXX)
+project(Serivexa VERSION 0.2.0 DESCRIPTION "Cross-platform C++23 serialization SDK" LANGUAGES CXX)
 
 # Serivexa — 독립 C++23 직렬화 SDK (Axiontela 기반). docs/ARCHITECTURE.md
 # 모듈 그래프: cmake/SerivexaModuleGraph.cmake (단일 진실원)
