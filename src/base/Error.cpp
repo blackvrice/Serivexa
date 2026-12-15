@@ -158,7 +158,9 @@ std::string FieldPath::toPointer() const {
     std::string out;
     for (const auto& seg : m_segments) {
         out += '/';
-        if (const auto* key = std::get_if<std::string>(&seg)) {
+        if (const auto* sv = std::get_if<std::string_view>(&seg)) {
+            appendPointerToken(out, *sv);
+        } else if (const auto* key = std::get_if<std::string>(&seg)) {
             appendPointerToken(out, *key);
         } else {
             out += std::to_string(std::get<usize>(seg));

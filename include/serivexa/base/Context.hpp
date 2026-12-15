@@ -17,7 +17,10 @@ namespace serivexa::inline SERIVEXA_ABI_NAMESPACE {
 
 class FieldPath {
 public:
-    void pushKey(std::string_view key) { m_segments.emplace_back(std::string(key)); }
+    // 비소유 키 푸시 (힙 할당 없음 — key 뷰는 대응하는 pop() 까지 유효해야 한다)
+    void pushKey(std::string_view key) { m_segments.emplace_back(key); }
+    // 소유 키 푸시 (임시 문자열이 pop() 전에 사라지는 경우)
+    void pushKeyOwned(std::string key) { m_segments.emplace_back(std::move(key)); }
     void pushIndex(usize index) { m_segments.emplace_back(index); }
     void pop() noexcept {
         if (!m_segments.empty()) {
@@ -30,7 +33,7 @@ public:
     [[nodiscard]] std::string toPointer() const;
 
 private:
-    std::vector<std::variant<std::string, usize>> m_segments;
+    std::vector<std::variant<std::string_view, std::string, usize>> m_segments;
 };
 
 // JSON Pointer 참조 토큰 이스케이프 ('~' → "~0", '/' → "~1")

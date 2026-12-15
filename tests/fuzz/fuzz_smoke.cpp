@@ -2,9 +2,12 @@
 // 크래시가 없을 것과 함께 "받아들인 입력은 정규형으로 왕복한다" 를 검사한다. 사용법: SerivexaFuzzSmoke [반복 횟수] [시드]
 #include "support/RandomValue.hpp"
 
+#include <serivexa/archive/Migration.hpp>
 #include <serivexa/binary/Binary.hpp>
+#include <serivexa/binary/BinaryStream.hpp>
 #include <serivexa/binary/LegacyCodec.hpp>
 #include <serivexa/json/Json.hpp>
+#include <serivexa/json/JsonStream.hpp>
 
 #include <algorithm>
 #include <cstdio>
@@ -132,6 +135,59 @@ int main(int argc, char** argv) {
             auto again = binary::legacy::serialize(*l);
             if (!again) {
                 fail("legacy accepted input cannot be written", i);
+            }
+        }
+
+        // v0.2.0 신규 경로 퍼징 (스트리밍 JSON · JSON Lines · BinaryStream · BinaryValueView · JSON Patch · Migration)
+        {
+            // 1) IncrementalJsonParser (임의 청크 분할)
+            json::IncrementalJsonParser inc(po);
+            const usize step = 1 + rng.below(16);
+            Status feedOk;
+            for (usize pos = 0; pos < text.size(); pos += step) {
+                feedOk = inc.feed(std::string_view(text).substr(pos, std::min(step, text.size() - pos)));
+                if (!feedOk) {
+                    break;
+                }
+            }
+            if (feedOk) {
+                (void)inc.finish();
+            }
+
+            // 2) JsonLinesReader
+            MemoryInputStream jlin(text);
+            json::JsonLinesReader jlr(jlin, po);
+            for (int rec = 0; rec < 4; ++rec) {
+                auto r = jlr.nextValue();
+                if (!r || !r->has_value()) {
+                    break;
+                }
+            }
+
+            // 3) BinaryStream & BinaryValueView
+            MemoryInputStream binIn(framed);
+            (void)bin::readStream(binIn);
+            if (auto view = bin::BinaryValueView::fromFrame(framed)) {
+                (void)view->find("a");
+                (void)view->at(0);
+            }
+
+            // 4) JSON Patch (변형 입력에 대한 크래시/예외 없음 검증)
+            if (auto patchDoc = json::parse(text)) {
+                Value target = seedDoc;
+                (void)json::applyPatch(target, *patchDoc);
+            }
+
+            // 5) Schema Migration (임의 데이터에 대한 안전성 검증)
+            if (i % 16 == 0) {
+                MigrationRegistry reg;
+                (void)reg.addStep("Fuzz", {1}, {2}, [](Value& d) -> Status {
+                    (void)migration::renameField(d, "a", "b");
+                    (void)migration::addFieldWithDefault(d, "extra", 1);
+                    return {};
+                });
+                Value copy = seedDoc;
+                (void)reg.migrate("Fuzz", copy, {1}, {2});
             }
         }
     }

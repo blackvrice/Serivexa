@@ -27,7 +27,9 @@ void appendExponent(std::string& out, int e) {
     if (e < 10) {
         out += '0'; // printf("%g") 와 같이 적어도 두 자리
     }
-    out += std::to_string(e);
+    char buf[16];
+    const auto r = std::to_chars(buf, buf + sizeof(buf), e);
+    out.append(buf, static_cast<usize>(r.ptr - buf));
 }
 
 constexpr char kHex[] = "0123456789abcdef";
@@ -50,7 +52,8 @@ void appendDouble(std::string& out, f64 value, DoubleFormat format) {
         out += std::signbit(value) ? "-0.0" : "0.0";
         return;
     }
-    std::string digits;
+    char digits[32];
+    int k = 0; // 자릿수
     int n = 0; // 소수점 위치 (자릿수 시작 기준): value = 0.digits × 10^n
     if (format == DoubleFormat::NlohmannCompatible) {
         // nlohmann::json 과 같은 Grisu2 자릿수 (왕복은 보장, 최단은 아닐 수 있다)
@@ -58,12 +61,9 @@ void appendDouble(std::string& out, f64 value, DoubleFormat format) {
             out += '-';
             value = -value;
         }
-        char buf[32];
-        int len = 0;
         int decimalExponent = 0;
-        detail::grisu::grisu2(buf, len, decimalExponent, value);
-        digits.assign(buf, static_cast<usize>(len));
-        n = len + decimalExponent;
+        detail::grisu::grisu2(digits, k, decimalExponent, value);
+        n = k + decimalExponent;
     } else {
         // 가장 짧은 왕복 표기 (std::to_chars) 를 과학 표기로 받아 자릿수 · 지수로 나눈다: d.ddde±X
         char buf[64];
@@ -74,39 +74,38 @@ void appendDouble(std::string& out, f64 value, DoubleFormat format) {
             sci.remove_prefix(1);
         }
         const usize ePos = sci.find('e');
-        digits.reserve(20);
         for (const char c : sci.substr(0, ePos)) {
             if (c != '.') {
-                digits += c;
+                digits[k++] = c;
             }
         }
         int exp10 = 0;
         std::from_chars(sci.data() + ePos + 1 + (sci[ePos + 1] == '+' ? 1 : 0), sci.data() + sci.size(), exp10);
         n = exp10 + 1;
     }
-    const int k = static_cast<int>(digits.size()); // 자릿수
+    const std::string_view dview(digits, static_cast<usize>(k));
 
     if (k <= n && n <= kFormatMaxExp) {
         // digits[000].0
-        out += digits;
+        out += dview;
         out.append(static_cast<usize>(n - k), '0');
         out += ".0";
     } else if (0 < n && n <= kFormatMaxExp) {
         // dig.its
-        out.append(digits, 0, static_cast<usize>(n));
+        out.append(dview.substr(0, static_cast<usize>(n)));
         out += '.';
-        out.append(digits, static_cast<usize>(n));
+        out.append(dview.substr(static_cast<usize>(n)));
     } else if (kFormatMinExp < n && n <= 0) {
         // 0.[000]digits
         out += "0.";
         out.append(static_cast<usize>(-n), '0');
-        out += digits;
+        out += dview;
     } else {
         // d[.igits]e±XX
-        out += digits[0];
+        out += dview[0];
         if (k > 1) {
             out += '.';
-            out.append(digits, 1);
+            out.append(dview.substr(1));
         }
         out += 'e';
         appendExponent(out, n - 1);

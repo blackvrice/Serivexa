@@ -12,6 +12,7 @@ option(SERIVEXA_BUILD_BENCHMARKS "Build Serivexa benchmarks" OFF)
 option(SERIVEXA_INSTALL "Generate Serivexa install rules" ON)
 option(SERIVEXA_WARNINGS_AS_ERRORS "Treat warnings as errors" OFF)
 option(SERIVEXA_ENABLE_SANITIZERS "Build with ASan + UBSan (GCC/Clang) or ASan (MSVC)" OFF)
+option(SERIVEXA_ENABLE_FUZZING "Build Clang libFuzzer targets (requires Clang with libFuzzer)" OFF)
 # Sandbox (Genesyra) 체크아웃 — 있으면 Sandbox 의 실제 BinaryCodec · JsonVisitor 헤더로 바이트 호환성을 직접 비교한다
 set(SERIVEXA_SANDBOX_DIR "" CACHE PATH "Sandbox (Genesyra) checkout with SBX_USE_AXIONTELA forwarding headers (optional, tests only)")
 
@@ -47,6 +48,9 @@ include(cmake/AxiontelaDependency.cmake)
 set(_serivexa_axiontela_request ${SERIVEXA_AXIONTELA_COMPONENTS})
 if(SERIVEXA_BUILD_TESTS)
     list(APPEND _serivexa_axiontela_request Math)
+endif()
+if(SERIVEXA_BUILD_BENCHMARKS)
+    list(APPEND _serivexa_axiontela_request Task)
 endif()
 axiontela_dependency(
     MODE ${SERIVEXA_AXIONTELA_MODE}
