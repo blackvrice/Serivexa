@@ -18,11 +18,12 @@ Sandbox 오라클 호환 테스트, 보안 · 퍼즈 스모크. → [CHANGELOG](
 - libFuzzer 타깃 (`SERIVEXA_ENABLE_FUZZING`) + 말뭉치
 - Linux · macOS 바이너리 패키지 (CI 릴리스 작업)
 
-## v0.3.0 — 포맷 확장
+## v0.3.0 — 포맷 확장 (완료 — 2026-12-25)
 
-- 비트 패킹 와이어 포맷 (Genesyra BitStream 대체; Axiontela BitWriter 개선 요청 3 이후), 양자화 (`quantizeBits`)
-- 스키마 기술 · 생성 (`describeFields` 확장 → JSON Schema 출력)
-- MessagePack 또는 CBOR 중 하나 (수요 확인 후)
+- ✅ 비트 패킹 와이어 포맷 (`include/serivexa/binary/BitPack.hpp`: `BitPackWriter`/`BitPackReader`, `quantizeBits`/`dequantizeBits`)
+- ✅ 스키마 기술 · 생성 (`include/serivexa/json/JsonSchema.hpp`: `describeFields` → Draft 2020-12 JSON Schema 출력)
+- ✅ CBOR (RFC 8949) 포맷 모듈 (`Serivexa::Cbor`: `encode`/`decode`/`serialize`/`deserialize`, 보안 제한·UTF-8 검증)
+- ✅ Axiontela `0.3.1` (`SameMinorVersion` ABI 호환) 연동, Debug/Release 15/15 전체 통과 및 바이너리 패키징 완료
 
 ## v1.0.0 — 안정화
 

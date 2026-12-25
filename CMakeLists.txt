@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(Serivexa VERSION 0.2.0 DESCRIPTION "Cross-platform C++23 serialization SDK" LANGUAGES CXX)
+project(Serivexa VERSION 0.3.0 DESCRIPTION "Cross-platform C++23 serialization SDK" LANGUAGES CXX)
 
 # Serivexa — 독립 C++23 직렬화 SDK (Axiontela 기반). docs/ARCHITECTURE.md
 # 모듈 그래프: cmake/SerivexaModuleGraph.cmake (단일 진실원)
@@ -69,8 +69,10 @@ else()
     include("${Axiontela_DIR}/AxiontelaConfigVersion.cmake")
     set(Axiontela_VERSION "${PACKAGE_VERSION}")
 endif()
-if(NOT Axiontela_VERSION VERSION_EQUAL SERIVEXA_AXIONTELA_VERSION)
-    message(FATAL_ERROR "Serivexa: Axiontela ${Axiontela_VERSION} found, lock file pins ${SERIVEXA_AXIONTELA_VERSION}")
+string(REGEX REPLACE "^([0-9]+\\.[0-9]+).*$" "\\1" _serivexa_ax_got_abi "${Axiontela_VERSION}")
+string(REGEX REPLACE "^([0-9]+\\.[0-9]+).*$" "\\1" _serivexa_ax_req_abi "${SERIVEXA_AXIONTELA_VERSION}")
+if(NOT _serivexa_ax_got_abi STREQUAL _serivexa_ax_req_abi)
+    message(FATAL_ERROR "Serivexa: Axiontela ${Axiontela_VERSION} (ABI ${_serivexa_ax_got_abi}) found, lock file requires ABI ${_serivexa_ax_req_abi}")
 endif()
 
 # --- 버전 헤더 (설치된다) -------------------------------------------------

@@ -4,9 +4,10 @@
 set(SERIVEXA_TESTS_Base      unit/test_error.cpp unit/test_base64.cpp unit/test_utf8.cpp unit/test_stream.cpp)
 set(SERIVEXA_TESTS_DataModel unit/test_value.cpp unit/test_value_view.cpp)
 set(SERIVEXA_TESTS_Archive   unit/test_archive.cpp unit/test_migration_validation_hash.cpp)
-set(SERIVEXA_TESTS_Binary    unit/test_binary.cpp unit/test_legacy_codec.cpp unit/test_binary_stream.cpp)
+set(SERIVEXA_TESTS_Binary    unit/test_binary.cpp unit/test_legacy_codec.cpp unit/test_binary_stream.cpp unit/test_bitpack.cpp)
 set(SERIVEXA_TESTS_Json      unit/test_json_parse.cpp unit/test_json_write.cpp unit/test_json_pointer_patch.cpp
-    unit/test_json_serialize.cpp unit/test_json_stream.cpp)
+    unit/test_json_serialize.cpp unit/test_json_stream.cpp unit/test_json_schema.cpp)
+set(SERIVEXA_TESTS_Cbor      unit/test_cbor.cpp)
 
 add_library(serivexa_doctest_main STATIC main.cpp)
 target_include_directories(serivexa_doctest_main SYSTEM PUBLIC third_party)

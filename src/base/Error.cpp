@@ -136,6 +136,7 @@ std::string_view formatName(FormatType format) noexcept {
     case FormatType::Csv: return "csv";
     case FormatType::MessagePack: return "messagepack";
     case FormatType::Cbor: return "cbor";
+    case FormatType::BitPack: return "bitpack";
     }
     return "unknown";
 }

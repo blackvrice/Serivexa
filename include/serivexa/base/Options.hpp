@@ -93,7 +93,8 @@ enum class FormatType : u8 {
     Toml,        // [계획] v0.3
     Csv,         // [계획] v0.3
     MessagePack, // [계획] v0.4
-    Cbor,        // [계획] v0.4
+    Cbor,        // RFC 8949 CBOR (v0.3.0)
+    BitPack,     // 비트 패킹 와이어 포맷 (v0.3.0)
 };
 [[nodiscard]] std::string_view formatName(FormatType format) noexcept;
 
