@@ -46,6 +46,8 @@ if(TARGET SerivexaBinary AND TARGET SerivexaJson)
     add_executable(SerivexaTestsSecurity security/test_malformed_input.cpp security/test_limits.cpp)
     target_link_libraries(SerivexaTestsSecurity PRIVATE Serivexa::Binary Serivexa::Json serivexa_doctest_main serivexa_warnings)
     target_include_directories(SerivexaTestsSecurity PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    # MSVC Debug+ASan 프레임 팽창 시 128단계 재귀 보안 테스트가 기본 1MB 스택을 초과하지 않도록 4MB 예약
+    target_link_options(SerivexaTestsSecurity PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/STACK:4194304>")
     add_test(NAME Security COMMAND SerivexaTestsSecurity --no-intro=true)
     set_tests_properties(Security PROPERTIES LABELS "security")
 
