@@ -32,7 +32,7 @@ target_link_libraries(app PRIVATE Serivexa::Json Serivexa::Binary)
 ```
 
 **설치된 패키지 방식** — 두 패키지를 풀고 `-DCMAKE_PREFIX_PATH="<Serivexa>;<Axiontela>"`, 그리고
-`find_package(Serivexa 0.1 CONFIG REQUIRED)`.
+`find_package(Serivexa 0.3 CONFIG REQUIRED)`.
 
 ## 2. 타입 기술 — 한 번
 

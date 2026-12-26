@@ -51,7 +51,7 @@ serivexa_dependency(MODE PACKAGE LOCKFILE ${CMAKE_SOURCE_DIR}/serivexa.lock.json
 target_link_libraries(app PRIVATE Serivexa::Json)
 ```
 
-or point `CMAKE_PREFIX_PATH` at unpacked Serivexa and Axiontela packages and `find_package(Serivexa 0.2 CONFIG REQUIRED)`.
+or point `CMAKE_PREFIX_PATH` at unpacked Serivexa and Axiontela packages and `find_package(Serivexa 0.3 CONFIG REQUIRED)`.
 See [docs/QUICKSTART.md](docs/QUICKSTART.md) and [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ## Build from source

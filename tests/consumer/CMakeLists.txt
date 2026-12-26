@@ -14,7 +14,7 @@ if(SERIVEXA_CONSUMER_MODE STREQUAL "LOCKFILE")
     include("${SERIVEXA_DEPENDENCY_SCRIPT}")
     serivexa_dependency(MODE PACKAGE LOCKFILE "${SERIVEXA_CONSUMER_LOCKFILE}" COMPONENTS Json Binary)
 else()
-    find_package(Serivexa 0.2 CONFIG REQUIRED COMPONENTS Json Binary)
+    find_package(Serivexa 0.3 CONFIG REQUIRED COMPONENTS Json Binary)
 endif()
 
 # 필요한 모듈만: Json (Base · DataModel · Archive 와 Axiontela 는 자동으로 따라온다)

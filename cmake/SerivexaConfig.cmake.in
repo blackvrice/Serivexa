@@ -1,8 +1,8 @@
 @PACKAGE_INIT@
 
 # Serivexa 패키지 설정.
-#   find_package(Serivexa 0.1 CONFIG REQUIRED)                         # 모든 모듈
-#   find_package(Serivexa 0.1 CONFIG REQUIRED COMPONENTS Json Binary)  # 특정 모듈이 있는지 확인
+#   find_package(Serivexa 0.3 CONFIG REQUIRED)                         # 모든 모듈
+#   find_package(Serivexa 0.3 CONFIG REQUIRED COMPONENTS Json Binary)  # 특정 모듈이 있는지 확인
 #   target_link_libraries(app PRIVATE Serivexa::Json)                  # 의존 모듈 · Axiontela 는 자동으로 연결된다
 #
 # Axiontela: 이 패키지는 Axiontela @SERIVEXA_AXIONTELA_VERSION@ 으로 빌드됐다. 같은 버전 (EXACT) 이 CMAKE_PREFIX_PATH 에 있거나
