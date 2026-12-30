@@ -20,6 +20,7 @@ set(SERIVEXA_MODULES
     Binary
     Json
     Cbor
+    Csv
 )
 
 set(SERIVEXA_MODULE_DEPS_Base "")
@@ -28,6 +29,7 @@ set(SERIVEXA_MODULE_DEPS_Archive Base DataModel)
 set(SERIVEXA_MODULE_DEPS_Binary Base DataModel Archive)
 set(SERIVEXA_MODULE_DEPS_Json Base DataModel Archive)
 set(SERIVEXA_MODULE_DEPS_Cbor Base DataModel Archive)
+set(SERIVEXA_MODULE_DEPS_Csv Base DataModel)
 
 set(SERIVEXA_MODULE_AXIONTELA_DEPS_Base Base Utility Text)
 set(SERIVEXA_MODULE_AXIONTELA_DEPS_DataModel Base Utility)
@@ -35,9 +37,10 @@ set(SERIVEXA_MODULE_AXIONTELA_DEPS_Archive Base Collections Utility)
 set(SERIVEXA_MODULE_AXIONTELA_DEPS_Binary Base Serialization Utility Text Collections)
 set(SERIVEXA_MODULE_AXIONTELA_DEPS_Json Base Text)
 set(SERIVEXA_MODULE_AXIONTELA_DEPS_Cbor Base Text)
+set(SERIVEXA_MODULE_AXIONTELA_DEPS_Csv Base Text)
 
 # 포맷 모듈 — 서로 include 할 수 없다 (tools/check_module_deps.cmake 가 검사)
-set(SERIVEXA_FORMAT_MODULES Binary Json Cbor)
+set(SERIVEXA_FORMAT_MODULES Binary Json Cbor Csv)
 
 # 이 SDK 가 쓰는 Axiontela 모듈 전체 (find_package COMPONENTS)
 set(SERIVEXA_AXIONTELA_COMPONENTS Base Utility Text Serialization Collections Diagnostics)

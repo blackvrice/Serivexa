@@ -4,7 +4,7 @@
 one mapping layer for your types, and strict, deterministic JSON and binary formats that are safe to feed with
 untrusted input.
 
-> 상태: **v0.2.0** (Axiontela **v0.3.0** 기반). 공개 API 는 0.x 동안 MINOR 마다 바뀔 수 있다 (ABI 이름공간 `serivexa::abi_v0_2`).
+> 상태: **v1.0.0 (릴리스 후보)** (Axiontela **v1.0.2** `abi_v1` 기반). SemVer 1.x ABI 동결 (`serivexa::abi_v1`, `SERIVEXA_ABI_TAG="1"`, `SameMajorVersion`, C11 ABI `v1`).
 
 ```cpp
 #include <serivexa/json/Json.hpp>
@@ -26,15 +26,18 @@ auto text = serivexa::json::serialize(Player{1, "Player", 10});      // {"id":1,
 auto back = serivexa::json::deserialize<Player>(*text);              // SerializationResult<Player>
 ```
 
-## What you get (v0.2.0)
+## What you get (v1.0.0)
 
 | Module | Target | What |
 |---|---|---|
-| Base | `Serivexa::Base` | `SerializationError` (code · context · JSON Pointer path · byte offset · line:column), `SerializationLimits`, `CancelToken`, minimal `ByteInputStream`/`ByteOutputStream` (`Stream.hpp`), strict UTF-8 and Base64 |
-| DataModel | `Serivexa::DataModel` | `Value` (ordered `Object` with ≥16 hash index, `visit`, deterministic `hash()`), non-owning `ValueView` / `MutableValueView` |
-| Archive | `Serivexa::Archive` | Format-independent mapping (`serialize`, `TypeAdapter`, `CustomSerializer`, std & Axiontela containers, `required`/`aliases`/`deprecated`), **Schema Migration** (`MigrationRegistry`), **Field Validation** (`Validation.hpp`), **Deterministic HashSink** (`HashSink.hpp`) |
-| Binary | `Serivexa::Binary` | **SVXB** self-describing tagged binary (header, `dataVersion`, FNV-1a64 checksum, canonical decoding), streaming SVXB & `BinaryValueView`, `deserializeMigrated`, and **Genesyra legacy codec** |
-| Json | `Serivexa::Json` | Strict RFC 8259 parser (SAX + DOM, optional JSONC), writer matching `nlohmann::json::dump()` layout, JSON Pointer / Patch / Merge Patch, **Streaming JSON** (`StreamJsonWriter`, `IncrementalJsonParser`, **JSON Lines**) |
+| Base | `Serivexa::Base` | `SerializationError`, `SerializationLimits`, `CancelToken`, `ByteInputStream`/`ByteOutputStream`, strict UTF-8 & Base64, **`FormatCapabilities` & `detectFormat`** |
+| DataModel | `Serivexa::DataModel` | `Value` (ordered `Object`, `visit`, deterministic `hash()`), non-owning `ValueView`, **Common Value `Delta` / `diffValue` / `applyDelta` / `IncrementalSnapshot`** |
+| Archive | `Serivexa::Archive` | Format-independent mapping (`serialize`, `FieldOptions`), `MigrationRegistry`, `Validation`, `HashSink`, **`SchemaRegistry` & bidirectional `analyzeCompatibility`**, **optional `JobSystem` `BatchCodec`** |
+| Binary | `Serivexa::Binary` | **SVXB** self-describing binary, streaming SVXB, `BitPackWriter`/`BitPackReader` & `quantizeBits`, and **Genesyra legacy codec** |
+| Json | `Serivexa::Json` | Strict RFC 8259 parser (SAX + DOM, JSONC), JSON Pointer / Patch / Merge Patch, **JSON Schema Draft 2020-12** (`JsonSchema.hpp`), Streaming JSON & JSON Lines |
+| Cbor | `Serivexa::Cbor` | RFC 8949 CBOR encoder/decoder & object serialization (`Cbor.hpp`) |
+| Csv | `Serivexa::Csv` | Optional RFC 4180 CSV parser/writer (BOM, quotes, embedded newlines, streaming, string-preserving or explicit `inferTypes`) |
+| **C11 ABI** | `Serivexa::C` | Pure C11 shared library (`serivexa_c.h`, opaque `svx_value`, JSON/SVXB/CBOR roundtrip, deterministic hash, C#/Python/Rust/Nova FFI examples) |
 
 Every decoder treats its input as hostile: depth, sizes, element counts and total allocation are bounded
 (`SerializationLimits`), and errors are values (`std::expected`), never exceptions or crashes.
@@ -51,7 +54,7 @@ serivexa_dependency(MODE PACKAGE LOCKFILE ${CMAKE_SOURCE_DIR}/serivexa.lock.json
 target_link_libraries(app PRIVATE Serivexa::Json)
 ```
 
-or point `CMAKE_PREFIX_PATH` at unpacked Serivexa and Axiontela packages and `find_package(Serivexa 0.3 CONFIG REQUIRED)`.
+or point `CMAKE_PREFIX_PATH` at unpacked Serivexa and Axiontela packages and `find_package(Serivexa 1.0 CONFIG REQUIRED)` (or `COMPONENTS C` for the pure C11 ABI).
 See [docs/QUICKSTART.md](docs/QUICKSTART.md) and [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ## Build from source

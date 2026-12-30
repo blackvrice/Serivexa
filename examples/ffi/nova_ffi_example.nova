@@ -1,0 +1,17 @@
+// Serivexa v1.0.0 Nova FFI 선언 예제 (Semantoryta/Nova FFI 바인딩 규약)
+extern "C" library "serivexa_c" {
+    fn svx_c_abi_version() -> u32;
+    fn svx_parse_json(data: *const u8, len: usize, limits: *const void, out_val: *mut *mut void) -> i32;
+    fn svx_value_hash(val: *const void) -> u64;
+    fn svx_value_free(val: *mut void);
+}
+
+fn main() {
+    assert(svx_c_abi_version() == 1);
+    let json = "{\"sdk\":\"Serivexa\",\"ver\":1}";
+    let mut handle: *mut void = null;
+    assert(svx_parse_json(json.ptr, json.len, null, &mut handle) == 0);
+    let hash = svx_value_hash(handle);
+    svx_value_free(handle);
+    print("Nova FFI OK: hash={hash}");
+}

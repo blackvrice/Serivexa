@@ -1,13 +1,14 @@
 # 테스트. 모듈별 단위 테스트 실행 파일 SerivexaTests<Module> 은 그 모듈 (과 의존) 만 링크한다 — 모듈 독립 사용 검증.
 # 새 테스트는 tests/<종류>/test_<주제>.cpp 를 만들고 아래 표에 넣는다.
 
-set(SERIVEXA_TESTS_Base      unit/test_error.cpp unit/test_base64.cpp unit/test_utf8.cpp unit/test_stream.cpp)
-set(SERIVEXA_TESTS_DataModel unit/test_value.cpp unit/test_value_view.cpp)
-set(SERIVEXA_TESTS_Archive   unit/test_archive.cpp unit/test_migration_validation_hash.cpp)
+set(SERIVEXA_TESTS_Base      unit/test_error.cpp unit/test_base64.cpp unit/test_utf8.cpp unit/test_stream.cpp unit/test_format_capabilities.cpp)
+set(SERIVEXA_TESTS_DataModel unit/test_value.cpp unit/test_value_view.cpp unit/test_delta.cpp)
+set(SERIVEXA_TESTS_Archive   unit/test_archive.cpp unit/test_migration_validation_hash.cpp unit/test_schema_batch.cpp)
 set(SERIVEXA_TESTS_Binary    unit/test_binary.cpp unit/test_legacy_codec.cpp unit/test_binary_stream.cpp unit/test_bitpack.cpp)
 set(SERIVEXA_TESTS_Json      unit/test_json_parse.cpp unit/test_json_write.cpp unit/test_json_pointer_patch.cpp
     unit/test_json_serialize.cpp unit/test_json_stream.cpp unit/test_json_schema.cpp)
 set(SERIVEXA_TESTS_Cbor      unit/test_cbor.cpp)
+set(SERIVEXA_TESTS_Csv       unit/test_csv.cpp)
 
 add_library(serivexa_doctest_main STATIC main.cpp)
 target_include_directories(serivexa_doctest_main SYSTEM PUBLIC third_party)
@@ -23,11 +24,28 @@ foreach(module IN LISTS SERIVEXA_ENABLED_MODULES)
     set(exe SerivexaTests${module})
     add_executable(${exe} ${SERIVEXA_TESTS_${module}})
     target_link_libraries(${exe} PRIVATE Serivexa::${module} serivexa_doctest_main serivexa_warnings)
+    if(module STREQUAL "Archive" AND TARGET Axiontela::Task)
+        target_link_libraries(${exe} PRIVATE Axiontela::Task)
+    endif()
     target_include_directories(${exe} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     set_target_properties(${exe} PROPERTIES FOLDER "Serivexa/Tests")
     add_test(NAME ${module} COMMAND ${exe} --no-intro=true)
     set_tests_properties(${module} PROPERTIES LABELS "unit;${module}")
 endforeach()
+
+# 순수 C11 ABI 테스트 (Serivexa::C)
+if(TARGET SerivexaC)
+    add_executable(SerivexaTestsCAbi c_abi/test_serivexa_c.c)
+    set_target_properties(SerivexaTestsCAbi PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON FOLDER "Serivexa/Tests")
+    target_compile_options(SerivexaTestsCAbi PRIVATE "$<$<C_COMPILER_ID:MSVC>:/utf-8>")
+    target_link_libraries(SerivexaTestsCAbi PRIVATE Serivexa::C)
+    add_test(NAME CAbi COMMAND SerivexaTestsCAbi)
+    set_tests_properties(CAbi PROPERTIES LABELS "unit;CAbi")
+    if(WIN32)
+        add_custom_command(TARGET SerivexaTestsCAbi POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SerivexaC>" "$<TARGET_FILE_DIR:SerivexaTestsCAbi>")
+    endif()
+endif()
 
 # 여러 모듈을 함께 쓰는 테스트 (호환성 · 보안 · 회귀 · 결정론)
 if(TARGET SerivexaBinary AND TARGET SerivexaJson)

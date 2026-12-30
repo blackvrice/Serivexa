@@ -1,6 +1,23 @@
 # Changelog
 
-형식: [Keep a Changelog](https://keepachangelog.com/), 버전: [SemVer](https://semver.org/) (0.x 는 MINOR 가 호환을 깰 수 있다).
+형식: [Keep a Changelog](https://keepachangelog.com/), 버전: [SemVer](https://semver.org/) (1.x 는 MAJOR 기준 ABI 호환, 0.x 는 MINOR 가 호환을 깰 수 있다).
+
+## [1.0.0] — 2026-12-30 (Release Candidate)
+
+SemVer 1.x ABI 동결 (`serivexa::abi_v1`, `SERIVEXA_ABI_TAG="1"`, `SameMajorVersion`) 및 Axiontela `1.0.2` (`abi_v1`) 호환.
+
+### Added
+- **Base (`FormatCapabilities.hpp`)**: `FormatKind`, `formatCapabilities()`, 안전한 `detectFormat()` (손상된 SVXB 헤더·모호한 입력은 `Unknown` 반환).
+- **Archive (`SchemaRegistry.hpp`, `BatchCodec.hpp`)**: `TypeDescriptor`, `SchemaRegistry`(중복·별칭 충돌 검출), 양방향 `analyzeCompatibility(old, new)`, 선택적 `Axiontela::JobSystem*` 주입 결정론 배치 처리(`runBatchSequential`/`runBatchParallel`).
+- **DataModel (`Delta.hpp`)**: 공통 `Value` 차이 계산/적용(`diffValue`, `applyDelta`, `apply(A, diff(A, B)) == B`), 해시·예산 검증 시 원본 보존, 자동 Full/Incremental 선택 `IncrementalSnapshot`.
+- **Binary (`BitPack.hpp`) & Cbor (`Cbor.hpp`) & Json (`JsonSchema.hpp`)**: v0.3 확장 모듈 통합 및 단일 매핑 3종 포맷 왕복 예제(`examples/multi_format_roundtrip.cpp`).
+- **Csv (`Serivexa::Csv`, `csv/Csv.hpp`)**: 선택적 RFC 4180 CSV 파서/라이터 (BOM, 따옴표 이스케이프, 필드 내 줄바꿈, 중복 열/열 수 불일치 검출, 행 단위 스트리밍, 기본 문자열 보존 및 명시적 `inferTypes`).
+- **C11 ABI (`Serivexa::C`, `serivexa_c.h`)**: 순수 C11 공유 라이브러리(불투명 `svx_value`, JSON/SVXB/CBOR 왕복, 결정론 해시, 한도, 스레드 로컬 오류 메시지), `COMPONENTS C` / `OPTIONAL_COMPONENTS C` 지원, Python(`ctypes` 실측 완료)/C#/Rust/Nova FFI 예제(`examples/ffi/`).
+- **Packaging**: SPDX 2.3 SBOM (`sbom.spdx.json`), `manifest.json` C ABI 메타데이터, 6종 소비자 검증(`Json`/`Binary`/`Cbor`/`Csv`/`Core`/`C11`) 및 설치 폴더 이동 독립 재빌드 검증.
+
+### Changed
+- **ABI**: `serivexa::abi_v0_3` → **`serivexa::abi_v1`** (`SERIVEXA_ABI_TAG = "1"`, `SameMajorVersion`).
+- **의존성**: Axiontela 1.x `SameMajorVersion` 검증 지원 (`Axiontela 1.0.2` `SOURCE` 및 `SYSTEM` 로컬 패키지 검증 완료).
 
 ## [0.2.0] — 2026-12-15
 

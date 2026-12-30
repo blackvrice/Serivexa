@@ -3,6 +3,9 @@
 set(SERIVEXA_CMAKE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/Serivexa")
 
 get_property(_serivexa_targets GLOBAL PROPERTY SERIVEXA_BUILT_TARGETS)
+if(TARGET SerivexaC)
+    list(APPEND _serivexa_targets SerivexaC)
+endif()
 install(TARGETS ${_serivexa_targets} SerivexaCore
     EXPORT SerivexaTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT Development
@@ -18,6 +21,10 @@ foreach(_module IN LISTS SERIVEXA_ENABLED_MODULES)
 endforeach()
 install(FILES "${SERIVEXA_GENERATED_INCLUDE_DIR}/serivexa/base/Version.hpp"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/serivexa/base" COMPONENT Development)
+if(TARGET SerivexaC)
+    install(FILES "${PROJECT_SOURCE_DIR}/include/serivexa/serivexa_c.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/serivexa" COMPONENT Development)
+endif()
 
 if(MSVC)
     install(DIRECTORY "${PROJECT_BINARY_DIR}/pdb/$<CONFIG>/"
@@ -31,14 +38,23 @@ install(EXPORT SerivexaTargets
     COMPONENT Development)
 
 set(SERIVEXA_INSTALLED_MODULES ${SERIVEXA_ENABLED_MODULES})
+if(TARGET SerivexaC)
+    set(SERIVEXA_INSTALLED_C_ABI ON)
+else()
+    set(SERIVEXA_INSTALLED_C_ABI OFF)
+endif()
 list(JOIN SERIVEXA_AXIONTELA_COMPONENTS " " SERIVEXA_AXIONTELA_COMPONENTS_STR)
 configure_package_config_file(cmake/SerivexaConfig.cmake.in
     "${PROJECT_BINARY_DIR}/SerivexaConfig.cmake"
     INSTALL_DESTINATION "${SERIVEXA_CMAKE_INSTALL_DIR}")
-# 0.x: MINOR 가 같아야 호환
+if(PROJECT_VERSION_MAJOR GREATER_EQUAL 1)
+    set(_serivexa_compat SameMajorVersion)
+else()
+    set(_serivexa_compat SameMinorVersion)
+endif()
 write_basic_package_version_file("${PROJECT_BINARY_DIR}/SerivexaConfigVersion.cmake"
     VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMinorVersion)
+    COMPATIBILITY ${_serivexa_compat})
 install(FILES
     "${PROJECT_BINARY_DIR}/SerivexaConfig.cmake"
     "${PROJECT_BINARY_DIR}/SerivexaConfigVersion.cmake"
@@ -67,9 +83,10 @@ OS=${_serivexa_os}
 ARCH=${_serivexa_arch}
 COMPILER_ID=${CMAKE_CXX_COMPILER_ID}
 COMPILER_VERSION=${CMAKE_CXX_COMPILER_VERSION}
-ABI_TAG=${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+ABI_TAG=${SERIVEXA_ABI_TAG}
 GIT_COMMIT=${SERIVEXA_GIT_COMMIT}
 MODULES=${SERIVEXA_ENABLED_MODULES}
+HAS_C_ABI=${SERIVEXA_INSTALLED_C_ABI}
 MSVC=${_serivexa_is_msvc}
 AXIONTELA_VERSION=${SERIVEXA_AXIONTELA_VERSION}
 AXIONTELA_MODE=${SERIVEXA_AXIONTELA_MODE}

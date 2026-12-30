@@ -1,5 +1,5 @@
 # 예제 — 공개 API 만 쓴다 (빌드는 테스트처럼 확인된다)
-foreach(example IN ITEMS quickstart_json quickstart_binary)
+foreach(example IN ITEMS quickstart_json quickstart_binary multi_format_roundtrip)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${example}.cpp")
         add_executable(serivexa_example_${example} ${example}.cpp)
         target_link_libraries(serivexa_example_${example} PRIVATE Serivexa::Core serivexa_warnings)

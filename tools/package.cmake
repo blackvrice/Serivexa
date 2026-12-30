@@ -62,7 +62,7 @@ set(libs_json "")
 foreach(f IN LISTS all_files)
     file(SHA256 "${stage}/${f}" h)
     string(APPEND checksums "${h}  ${f}\n")
-    if(f MATCHES "^lib/[^/]+\\.(lib|a)$")
+    if(f MATCHES "^(lib|bin)/[^/]+\\.(lib|a|dll|so(\\.[0-9]+)*|dylib)$")
         if(libs_json)
             string(APPEND libs_json ",\n    ")
         endif()
@@ -95,6 +95,10 @@ if(INFO_MSVC)
         set(runtime "dynamic (/MD, /MDd)")
     endif()
 endif()
+set(has_c_json "false")
+if(INFO_HAS_C_ABI)
+    set(has_c_json "true")
+endif()
 file(WRITE "${stage}/manifest.json" "{
   \"format\": 1,
   \"name\": \"Serivexa\",
@@ -105,12 +109,13 @@ file(WRITE "${stage}/manifest.json" "{
   \"architecture\": \"${INFO_ARCH}\",
   \"compiler\": {\"id\": \"${INFO_COMPILER_ID}\", \"version\": \"${INFO_COMPILER_VERSION}\"},
   \"cxxStandard\": 23,
-  \"abi\": {\"tag\": \"${INFO_ABI_TAG}\", \"compatibility\": \"same MAJOR.MINOR (0.x)\", \"msvcRuntime\": \"${runtime}\"},
+  \"abi\": {\"tag\": \"${INFO_ABI_TAG}\", \"compatibility\": \"same MAJOR (1.x SemVer)\", \"msvcRuntime\": \"${runtime}\", \"cAbiVersion\": 1},
   \"configurations\": [\"Debug\", \"Release\"],
   \"debugPostfix\": \"d\",
   \"libraryType\": \"static\",
+  \"cAbiIncluded\": ${has_c_json},
   \"modules\": [${modules_json}],
-  \"dependencies\": [{\"name\": \"Axiontela\", \"version\": \"${INFO_AXIONTELA_VERSION}\", \"match\": \"exact\", \"components\": [${axiontela_components_json}]}],
+  \"dependencies\": [{\"name\": \"Axiontela\", \"version\": \"${INFO_AXIONTELA_VERSION}\", \"match\": \"same-major\", \"components\": [${axiontela_components_json}]}],
   \"systemDependencies\": [],
   \"libraries\": [
     ${libs_json}
@@ -120,6 +125,26 @@ file(WRITE "${stage}/manifest.json" "{
 ")
 file(SHA256 "${stage}/manifest.json" mh)
 string(APPEND checksums "${mh}  manifest.json\n")
+file(WRITE "${stage}/sbom.spdx.json" "{
+  \"spdxVersion\": \"SPDX-2.3\",
+  \"dataLicense\": \"CC0-1.0\",
+  \"SPDXID\": \"SPDXRef-DOCUMENT\",
+  \"name\": \"${name}\",
+  \"documentNamespace\": \"https://github.com/blackvrice/Serivexa/sbom/${name}\",
+  \"creationInfo\": {\"created\": \"${now}\", \"creators\": [\"Tool: serivexa-package.cmake\"]},
+  \"packages\": [
+    {
+      \"SPDXID\": \"SPDXRef-Serivexa\",
+      \"name\": \"Serivexa\",
+      \"versionInfo\": \"${INFO_VERSION}\",
+      \"downloadLocation\": \"https://github.com/blackvrice/Serivexa\",
+      \"licenseConcluded\": \"NOASSERTION\"
+    }
+  ]
+}
+")
+file(SHA256 "${stage}/sbom.spdx.json" sh)
+string(APPEND checksums "${sh}  sbom.spdx.json\n")
 file(WRITE "${stage}/checksums.sha256" "${checksums}")
 
 # 아카이브
